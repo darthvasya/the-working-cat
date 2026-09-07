@@ -77,6 +77,26 @@ Windows.
 - Never takes the focus away from your apps; clicks on transparent parts go
   through to what is below.
 
+## Cat diary
+
+Right-click the cat or use its tray / menu bar icon and choose **Daily
+statistics…**. Pick a day with the arrows or the date list. Hover over the
+hourly chart to see key presses and clicks. The diary also shows each paw's
+share of typing, your best minute, mouse buttons, scroll events and head pats.
+An active minute contains at least one of these actions. The longest run
+counts consecutive active minutes.
+
+The other tabs rank letters (English and Russian), digits and symbols, and
+special keys for that day. These are the cat's base key labels in the current
+layout, without modifiers. Holding a key counts once. Unknown labels are
+grouped under OTHER.
+
+Counting starts when this version runs. Only local totals and activity
+markers are kept, with no typed text or sequence of keys. Counts per key are
+daily only. You can pause counting or clear all days in the diary. History
+is stored in the user's settings (Windows registry or macOS UserDefaults)
+and saved every 30 seconds and on normal exit.
+
 ## How it behaves
 
 Typing, holding and clicking the mouse, flying letters, being petted and

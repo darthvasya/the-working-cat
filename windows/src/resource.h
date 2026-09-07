@@ -10,3 +10,15 @@
 #define IDC_SLEEP 205
 #define IDC_SLEEP_RANGE 206
 #define IDC_HINT 207
+
+#define IDD_STATS 300
+#define IDC_PREVIOUS 301
+#define IDC_DATE 302
+#define IDC_NEXT 303
+#define IDC_TODAY 304
+#define IDC_OVERVIEW 305
+#define IDC_LETTERS 306
+#define IDC_SYMBOLS 307
+#define IDC_CONTROLS 308
+#define IDC_PAUSE 309
+#define IDC_CLEAR 310
