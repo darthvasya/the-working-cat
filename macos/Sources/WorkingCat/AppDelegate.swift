@@ -49,6 +49,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         set { defaults.set(newValue, forKey: "letterRGB") }
     }
 
+    static let deskLengthRange = Double(CAT_DESK_LENGTH_MIN)...Double(CAT_DESK_LENGTH_MAX) // percent
+
+    private var deskLength: Int {
+        get { defaults.object(forKey: "deskLength") as? Int ?? 100 }
+        set { defaults.set(newValue, forKey: "deskLength") }
+    }
+
     private var sleepAfter: Double {
         get { defaults.object(forKey: "sleepAfter") as? Double ?? 30 }
         set { defaults.set(newValue, forKey: "sleepAfter") }
@@ -152,7 +159,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let frame = panel.frame
         var face = (x: Float(0), y: Float(0))
         cat_face_position(cat, &face.x, &face.y)
-        let faceX = frame.minX + frame.width * CGFloat(face.x) / CGFloat(CAT_WIDTH)
+        let faceX = frame.minX + frame.width * CGFloat(face.x) / CGFloat(cat_picture_width(cat))
         let faceY = frame.maxY - frame.height * CGFloat(face.y) / CGFloat(CAT_HEIGHT)
         cat_look_at(cat, Float(cursor.x - faceX), Float(faceY - cursor.y))
 
@@ -188,7 +195,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // MARK: - Window placement
 
     private var contentSize: NSSize {
-        NSSize(width: CGFloat(CAT_WIDTH) * CGFloat(scale), height: CGFloat(CAT_HEIGHT) * CGFloat(scale))
+        NSSize(width: CGFloat(cat_picture_width(cat)) * CGFloat(scale), height: CGFloat(CAT_HEIGHT) * CGFloat(scale))
+    }
+
+    /// After the scale or the length of the desk has changed. The cat keeps
+    /// standing on the same spot: same bottom edge and centre.
+    private func fitPanel() {
+        let old = panel.frame, size = contentSize
+        guard old.size != size else { return }
+        panel.setFrame(NSRect(x: old.midX - size.width / 2, y: old.minY, width: size.width, height: size.height),
+                       display: true)
+        savePosition()
     }
 
     private func restorePosition() {
@@ -237,12 +254,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         cat_set_outline(cat, Int32(defaults.integer(forKey: "outline")))
         cat_set_figure(cat, Int32(defaults.integer(forKey: "figure")))
         cat_set_desk(cat, defaults.object(forKey: "desk") as? Bool ?? true ? 1 : 0)
+        cat_set_desk_length(cat, Int32(deskLength))
+        cat_set_pad(cat, defaults.object(forKey: "pad") as? Bool ?? true ? 1 : 0)
         cat_set_mouse_hold(cat, mouseHold)
         cat_set_sleep_after(cat, sleepAfter)
         for part in 0..<Int(CAT_PART_COUNT) {
             cat_set_color(cat, Int32(part), Int32(defaults.integer(forKey: "color\(part)")))
         }
         cat_set_custom_letter_color(cat, UInt32(truncatingIfNeeded: letterRGB))
+        if panel != nil { fitPanel() }
         catView?.needsDisplay = true
     }
 
@@ -371,6 +391,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         deskItem.target = self
         deskItem.state = defaults.object(forKey: "desk") as? Bool ?? true ? .on : .off
 
+        let padItem = menu.addItem(withTitle: Strings.pad, action: #selector(togglePad), keyEquivalent: "")
+        padItem.target = self
+        padItem.state = defaults.object(forKey: "pad") as? Bool ?? true ? .on : .off
+
         let handItem = menu.addItem(withTitle: Strings.leftHanded, action: #selector(toggleLeftHanded), keyEquivalent: "")
         handItem.target = self
         handItem.state = leftHanded ? .on : .off
@@ -417,13 +441,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func chooseScale(_ sender: NSMenuItem) {
-        let old = panel.frame
         scale = sender.tag
-        let size = contentSize
-        // Keep the cat standing on the same spot: same bottom edge and centre.
-        panel.setFrame(NSRect(x: old.midX - size.width / 2, y: old.minY, width: size.width, height: size.height),
-                       display: true)
-        savePosition()
+        fitPanel()
     }
 
     @objc private func chooseStyle(_ sender: NSMenuItem) {
@@ -441,10 +460,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             field.widthAnchor.constraint(equalToConstant: 72).isActive = true
             return field
         }
-        let hold = field(mouseHold), sleep = field(sleepAfter)
+        let hold = field(mouseHold), sleep = field(sleepAfter), length = field(Double(deskLength))
         let grid = NSGridView(views: [
             [NSTextField(labelWithString: Strings.mouseHold), hold, NSTextField(labelWithString: Strings.mouseHoldRange)],
             [NSTextField(labelWithString: Strings.sleepAfter), sleep, NSTextField(labelWithString: Strings.sleepAfterRange)],
+            [NSTextField(labelWithString: Strings.deskLength), length, NSTextField(labelWithString: Strings.deskLengthRange)],
         ])
         grid.rowSpacing = 8
         grid.columnSpacing = 8
@@ -472,15 +492,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 problem = Strings.sleepAfterError
                 continue
             }
+            guard let newLength = Strings.parseNumber(length.stringValue), Self.deskLengthRange.contains(newLength) else {
+                problem = Strings.deskLengthError
+                continue
+            }
             mouseHold = newHold
             sleepAfter = newSleep
+            deskLength = Int(newLength.rounded())
             applyCatSettings()
             return
         }
     }
 
     /// Everything about the cat's looks at random: style, figure, coat, outline,
-    /// colours, keyboard, desk and key names. Hand, size and timings stay.
+    /// colours, keyboard, desk, pad and key names. Hand, sizes and timings stay.
     @objc private func randomCat() {
         func pick(_ count: Int32) -> Int { Int.random(in: 0..<Int(count)) }
         defaults.set(pick(CAT_STYLE_COUNT), forKey: "style")
@@ -492,6 +517,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         fullKeyboard = Bool.random()
         defaults.set(Int.random(in: 0..<4) != 0, forKey: "desk")
+        defaults.set(Int.random(in: 0..<4) != 0, forKey: "pad")
         bubbleMode = Bool.random() ? Int(CAT_BUBBLES_CLOUDS) : Int(CAT_BUBBLES_FLOAT)
         letterSize = Int.random(in: 1...3)
         defaults.set(Bool.random(), forKey: "keyIcons")
@@ -501,6 +527,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func toggleDesk() {
         defaults.set(!(defaults.object(forKey: "desk") as? Bool ?? true), forKey: "desk")
+        applyCatSettings()
+    }
+
+    @objc private func togglePad() {
+        defaults.set(!(defaults.object(forKey: "pad") as? Bool ?? true), forKey: "pad")
         applyCatSettings()
     }
 

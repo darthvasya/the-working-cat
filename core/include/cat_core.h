@@ -14,7 +14,8 @@
 extern "C" {
 #endif
 
-/* Size of the rendered picture in "cat pixels". Apps scale it up (nearest). */
+/* Size of the rendered picture in "cat pixels". A desk longer than usual makes
+   it wider, the same on both sides: ask cat_picture_width(). */
 #define CAT_WIDTH 92
 #define CAT_HEIGHT 94
 
@@ -157,6 +158,19 @@ void cat_set_figure(CatState *cat, int figure);
 /* Show (1, default) or hide (0) the desk; without it the keyboard and mouse float. */
 void cat_set_desk(CatState *cat, int shown);
 
+/* Length of the desk, percent of the usual one (default 100). It never gets
+   shorter than the keyboard with the mouse pad. */
+#define CAT_DESK_LENGTH_MIN 60
+#define CAT_DESK_LENGTH_MAX 300
+void cat_set_desk_length(CatState *cat, int percent);
+
+/* Width of the picture now: CAT_WIDTH, or more with a long desk. It changes only
+   with cat_set_desk() and cat_set_desk_length(). */
+int cat_picture_width(const CatState *cat);
+
+/* Show (1, default) or hide (0) the mouse pad. */
+void cat_set_pad(CatState *cat, int shown);
+
 /* How long the paw keeps the mouse after it stops (seconds, default 1.5). */
 void cat_set_mouse_hold(CatState *cat, double seconds);
 
@@ -200,11 +214,11 @@ void cat_set_custom_letter_color(CatState *cat, uint32_t rgb);
    It also happens whenever odd eyes are chosen and when the cat is created. */
 void cat_shuffle_odd_eyes(CatState *cat);
 
-/* Render (CAT_WIDTH * scale) x (CAT_HEIGHT * scale) pixels, 4 bytes each:
+/* Render (cat_picture_width() * scale) x (CAT_HEIGHT * scale) pixels, 4 bytes each:
    R, G, B, A (straight alpha), ready to show 1:1 on screen. */
 void cat_render_scaled(const CatState *cat, uint8_t *rgba, int scale);
 
-/* Render CAT_WIDTH x CAT_HEIGHT pixels, 4 bytes each: R, G, B, A (straight alpha). */
+/* Render cat_picture_width() x CAT_HEIGHT pixels, 4 bytes each: R, G, B, A (straight alpha). */
 void cat_render(const CatState *cat, uint8_t *rgba);
 
 /* Render the cat's head into CAT_ICON_SIZE x CAT_ICON_SIZE RGBA pixels. */

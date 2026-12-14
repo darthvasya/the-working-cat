@@ -43,6 +43,7 @@ enum Strings {
     static let styles = [pick("Pixel", "Пиксельный"), pick("Cartoon", "Мультяшный"),
                          pick("Pencil Sketch", "Карандаш"), pick("Neon", "Неон")]
     static let desk = pick("Show Desk", "Показывать стол")
+    static let pad = pick("Show Mouse Pad", "Показывать коврик")
     static let tuning = pick("Fine Tuning", "Тонкие настройки")
     static let tuningItem = pick("Fine Tuning…", "Тонкие настройки…")
     static let tuningHint = pick("Any numbers within the ranges, fractions too.",
@@ -55,6 +56,10 @@ enum Strings {
     static let sleepAfterRange = pick("5 – 3600, 0 = never", "5 – 3600, 0 — никогда")
     static let sleepAfterError = pick("Fall asleep: enter 0 (never) or a number from 5 to 3600.",
                                       "Засыпать: введите 0 (никогда) или число от 5 до 3600.")
+    static let deskLength = pick("Desk length, %", "Длина стола, %")
+    static let deskLengthRange = pick("60 – 300, 100 = usual", "60 – 300, обычная — 100")
+    static let deskLengthError = pick("Desk length: enter a number from 60 to 300.",
+                                      "Длина стола: введите число от 60 до 300.")
     static let ok = pick("OK", "ОК")
     static let cancel = pick("Cancel", "Отмена")
     /// A number the way people write it here: "1.5" or "1,5", no trailing zeros.

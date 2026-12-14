@@ -60,6 +60,7 @@ enum Command : UINT {
     kCmdKeyIcons = 240,
     kCmdDesk = 241,
     kCmdRandomCat = 242,
+    kCmdPad = 243,
     kCmdTuning = 250,
     kCmdStatistics = 251,
     kCmdStyleBase = 210, // + CAT_STYLE_*
@@ -69,10 +70,10 @@ enum Command : UINT {
     kCmdFigureBase = 560,  // + CAT_BODY_*
 };
 
-// Fine tuning choices.
 // Fine tuning ranges: let go of the mouse after 0.1..60 s, fall asleep after 5..3600 s or never (0).
 constexpr double kMouseHoldMin = 0.1, kMouseHoldMax = 60.0;
 constexpr double kSleepAfterMin = 5.0, kSleepAfterMax = 3600.0;
+constexpr int kDeskLengthMin = CAT_DESK_LENGTH_MIN, kDeskLengthMax = CAT_DESK_LENGTH_MAX; // percent
 
 // Colour choices per part, in the core's order (see CAT_PART_* in cat_core.h).
 struct ColorPart {
@@ -131,6 +132,8 @@ struct App {
     int letterSize = 2;
     bool keyIcons = false;
     bool desk = true;
+    bool pad = true;
+    int deskLength = 100; // percent
     int mouseHoldMs = 1500;
     int sleepAfterS = 30; // 0 = never
     int style = CAT_STYLE_PIXEL;
@@ -149,7 +152,7 @@ struct App {
     HBITMAP dib = nullptr;
     HGDIOBJ oldBitmap = nullptr;
     uint32_t *dibBits = nullptr;
-    int dibScale = 0;
+    SIZE dibSize{};
 
     LARGE_INTEGER frequency{};
     LARGE_INTEGER lastTick{};
@@ -197,7 +200,7 @@ int DefaultScale() {
 }
 
 SIZE WindowSize() {
-    return SIZE{CAT_WIDTH * g.scale, CAT_HEIGHT * g.scale};
+    return SIZE{cat_picture_width(g.cat) * g.scale, CAT_HEIGHT * g.scale};
 }
 
 POINT CornerPosition() {
@@ -340,14 +343,14 @@ LRESULT CALLBACK MouseHook(int code, WPARAM wParam, LPARAM lParam) {
 // ------------------------------------------------------------------ drawing
 
 bool EnsureBitmap() {
-    if (g.dib && g.dibScale == g.scale) return true;
+    const SIZE size = WindowSize();
+    if (g.dib && g.dibSize.cx == size.cx && g.dibSize.cy == size.cy) return true;
     if (!g.memDC) g.memDC = CreateCompatibleDC(nullptr);
     if (g.dib) {
         SelectObject(g.memDC, g.oldBitmap);
         DeleteObject(g.dib);
         g.dib = nullptr;
     }
-    const SIZE size = WindowSize();
     BITMAPINFO info{};
     info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
     info.bmiHeader.biWidth = size.cx;
@@ -360,7 +363,7 @@ bool EnsureBitmap() {
     if (!g.dib) return false;
     g.dibBits = static_cast<uint32_t *>(bits);
     g.oldBitmap = SelectObject(g.memDC, g.dib);
-    g.dibScale = g.scale;
+    g.dibSize = size;
     return true;
 }
 
@@ -430,19 +433,23 @@ void EnsureOnScreen() {
     if (!MonitorFromRect(&r, MONITOR_DEFAULTTONULL)) MoveToCorner();
 }
 
-void SetScale(int scale) {
+// After the scale or the length of the desk has changed. The cat keeps standing
+// on the same spot: same bottom edge and centre.
+void FitWindow() {
     RECT r{};
     GetWindowRect(g.hwnd, &r);
-    const LONG centerX = (r.left + r.right) / 2;
-    const LONG bottom = r.bottom;
-    g.scale = scale;
     const SIZE size = WindowSize();
-    // Keep the cat standing on the same spot: same bottom edge and centre.
-    SetWindowPos(g.hwnd, nullptr, centerX - size.cx / 2, bottom - size.cy, size.cx, size.cy,
+    if (r.right - r.left == size.cx && r.bottom - r.top == size.cy) return;
+    SetWindowPos(g.hwnd, nullptr, (r.left + r.right) / 2 - size.cx / 2, r.bottom - size.cy, size.cx, size.cy,
                  SWP_NOZORDER | SWP_NOACTIVATE);
     Render();
-    WriteSetting(L"Scale", static_cast<DWORD>(scale));
     SavePosition();
+}
+
+void SetScale(int scale) {
+    g.scale = scale;
+    FitWindow();
+    WriteSetting(L"Scale", static_cast<DWORD>(scale));
 }
 
 void AddTrayIcon() {
@@ -478,8 +485,11 @@ void ApplyCatSettings() {
     cat_set_outline(g.cat, g.outline);
     cat_set_figure(g.cat, g.figure);
     cat_set_desk(g.cat, g.desk ? 1 : 0);
+    cat_set_desk_length(g.cat, g.deskLength);
+    cat_set_pad(g.cat, g.pad ? 1 : 0);
     cat_set_mouse_hold(g.cat, g.mouseHoldMs / 1000.0);
     cat_set_sleep_after(g.cat, static_cast<double>(g.sleepAfterS));
+    if (g.hwnd) FitWindow();
 }
 
 const wchar_t *ColorSettingName(int part) {
@@ -519,16 +529,19 @@ INT_PTR CALLBACK TuningDialog(HWND dialog, UINT message, WPARAM wparam, LPARAM) 
         SetDlgItemTextW(dialog, IDC_HOLD_RANGE, Text(L"0.1 \u2013 60", L"0,1 \u2013 60"));
         SetDlgItemTextW(dialog, IDC_SLEEP_LABEL, Text(L"Fall asleep after, s", L"Засыпать через, с"));
         SetDlgItemTextW(dialog, IDC_SLEEP_RANGE, Text(L"5 \u2013 3600, 0 = never", L"5 \u2013 3600, 0 \u2014 никогда"));
+        SetDlgItemTextW(dialog, IDC_LENGTH_LABEL, Text(L"Desk length, %", L"Длина стола, %"));
+        SetDlgItemTextW(dialog, IDC_LENGTH_RANGE, Text(L"60 \u2013 300, 100 = usual", L"60 \u2013 300, обычная \u2014 100"));
         SetDlgItemTextW(dialog, IDC_HINT, Text(L"Any numbers within the ranges, fractions too.",
                                                L"Любые числа из диапазона, можно дробные."));
         SetDlgItemTextW(dialog, IDCANCEL, Text(L"Cancel", L"Отмена"));
         SetNumber(dialog, IDC_HOLD, g.mouseHoldMs / 1000.0);
         SetNumber(dialog, IDC_SLEEP, static_cast<double>(g.sleepAfterS));
+        SetNumber(dialog, IDC_LENGTH, static_cast<double>(g.deskLength));
         SetForegroundWindow(dialog);
         return TRUE;
     case WM_COMMAND:
         if (LOWORD(wparam) == IDOK) {
-            double hold = 0.0, sleep = 0.0;
+            double hold = 0.0, sleep = 0.0, length = 0.0;
             if (!GetNumber(dialog, IDC_HOLD, &hold) || hold < kMouseHoldMin || hold > kMouseHoldMax) {
                 MessageBoxW(dialog, Text(L"Let go of the mouse: enter a number from 0.1 to 60.",
                                          L"Отпускать мышь: введите число от 0,1 до 60."),
@@ -544,6 +557,14 @@ INT_PTR CALLBACK TuningDialog(HWND dialog, UINT message, WPARAM wparam, LPARAM) 
                 SetFocus(GetDlgItem(dialog, IDC_SLEEP));
                 return TRUE;
             }
+            if (!GetNumber(dialog, IDC_LENGTH, &length) || length < kDeskLengthMin || length > kDeskLengthMax) {
+                MessageBoxW(dialog, Text(L"Desk length: enter a number from 60 to 300.",
+                                         L"Длина стола: введите число от 60 до 300."),
+                            Text(L"Fine tuning", L"Тонкие настройки"), MB_OK | MB_ICONWARNING);
+                SetFocus(GetDlgItem(dialog, IDC_LENGTH));
+                return TRUE;
+            }
+            g.deskLength = static_cast<int>(std::lround(length));
             g.mouseHoldMs = static_cast<int>(std::lround(hold * 1000.0));
             g.sleepAfterS = static_cast<int>(std::lround(sleep));
             EndDialog(dialog, IDOK);
@@ -623,9 +644,11 @@ void HandleCommand(UINT command) {
             ApplyCatSettings();
             WriteSetting(L"MouseHoldMs", static_cast<DWORD>(g.mouseHoldMs));
             WriteSetting(L"SleepAfterS", static_cast<DWORD>(g.sleepAfterS));
+            WriteSetting(L"DeskLength", static_cast<DWORD>(g.deskLength));
+            Render();
         }
     } else if (command == kCmdRandomCat) {
-        // Everything about the cat's looks at random; hand, size and timings stay.
+        // Everything about the cat's looks at random; hand, sizes and timings stay.
         static std::mt19937 rng{std::random_device{}()};
         auto pick = [](int count) { return std::uniform_int_distribution<int>(0, count - 1)(rng); };
         g.style = pick(CAT_STYLE_COUNT);
@@ -635,6 +658,7 @@ void HandleCommand(UINT command) {
         for (int part = 0; part < CAT_PART_COUNT; ++part) g.colors[part] = pick(cat_color_count(part));
         g.fullKeyboard = pick(2) == 1;
         g.desk = pick(4) != 0;
+        g.pad = pick(4) != 0;
         g.bubbleMode = pick(2) ? CAT_BUBBLES_FLOAT : CAT_BUBBLES_CLOUDS;
         g.letterSize = 1 + pick(3);
         g.keyIcons = pick(2) == 1;
@@ -647,6 +671,7 @@ void HandleCommand(UINT command) {
             WriteSetting(ColorSettingName(part), static_cast<DWORD>(g.colors[part]));
         WriteSetting(L"FullKeyboard", g.fullKeyboard ? 1 : 0);
         WriteSetting(L"Desk", g.desk ? 1 : 0);
+        WriteSetting(L"Pad", g.pad ? 1 : 0);
         WriteSetting(L"BubbleMode", static_cast<DWORD>(g.bubbleMode));
         WriteSetting(L"LetterSize", static_cast<DWORD>(g.letterSize));
         WriteSetting(L"KeyIcons", g.keyIcons ? 1 : 0);
@@ -656,6 +681,11 @@ void HandleCommand(UINT command) {
         g.desk = !g.desk;
         ApplyCatSettings();
         WriteSetting(L"Desk", g.desk ? 1 : 0);
+        Render();
+    } else if (command == kCmdPad) {
+        g.pad = !g.pad;
+        ApplyCatSettings();
+        WriteSetting(L"Pad", g.pad ? 1 : 0);
         Render();
     } else if (command == kCmdKeyIcons) {
         g.keyIcons = !g.keyIcons;
@@ -768,6 +798,8 @@ void ShowMenu() {
     AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(colorsMenu), Text(L"Colours", L"Цвета"));
     AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(keyboardMenu), Text(L"Keyboard", L"Клавиатура"));
     AppendMenuW(menu, MF_STRING | (g.desk ? MF_CHECKED : MF_UNCHECKED), kCmdDesk, Text(L"Show desk", L"Показывать стол"));
+    AppendMenuW(menu, MF_STRING | (g.pad ? MF_CHECKED : MF_UNCHECKED), kCmdPad,
+                Text(L"Show mouse pad", L"Показывать коврик"));
     AppendMenuW(menu, MF_STRING, kCmdTuning, Text(L"Fine tuning\u2026", L"Тонкие настройки\u2026"));
     AppendMenuW(menu, MF_STRING | (g.leftHanded ? MF_CHECKED : MF_UNCHECKED), kCmdLeftHanded,
                 Text(L"Left-handed", L"Левша"));
@@ -906,6 +938,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
     if (g.bubbleMode < CAT_BUBBLES_OFF || g.bubbleMode > CAT_BUBBLES_FLOAT) g.bubbleMode = CAT_BUBBLES_CLOUDS;
     g.keyIcons = ReadSetting(L"KeyIcons", 0) != 0;
     g.desk = ReadSetting(L"Desk", 1) != 0;
+    g.pad = ReadSetting(L"Pad", 1) != 0;
+    g.deskLength = std::clamp(static_cast<int>(ReadSetting(L"DeskLength", 100)), kDeskLengthMin, kDeskLengthMax);
     g.mouseHoldMs = std::clamp(static_cast<int>(ReadSetting(L"MouseHoldMs", 1500)), 100, 60000);
     g.sleepAfterS = std::clamp(static_cast<int>(ReadSetting(L"SleepAfterS", 30)), 0, 3600);
     g.letterSize = static_cast<int>(ReadSetting(L"LetterSize", 2));

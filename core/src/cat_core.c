@@ -12,7 +12,12 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define W CAT_WIDTH
+/* The picture is CAT_WIDTH wide, plus the same on both sides for a long desk
+   (set by the layout, see set_picture_width). */
+#define MAX_EXTRA ((DESK_W * CAT_DESK_LENGTH_MAX / 100 - DESK_W) / 2)
+#define MAX_W (CAT_WIDTH + 2 * MAX_EXTRA)
+static int picture_extra;
+#define W (CAT_WIDTH + 2 * picture_extra)
 #define H CAT_HEIGHT
 
 /* ---------------------------------------------------------------- palette */
@@ -222,7 +227,8 @@ static uint32_t whisker_color(void) {
 #define CAT_CENTER_X 40
 #define TOP 32 /* free rows above the scene for the key bubbles */
 #define SCENE_W 88 /* the scene's own width; the picture is a little wider ... */
-#define SX 2       /* ... so sticker borders fit on both sides (and SX rows at the bottom) */
+#define SX (2 + picture_extra) /* ... so sticker borders fit on both sides (and 2 rows at the bottom) */
+#define DESK_W 86  /* length of the usual desk */
 
 /* Keyboard and mouse pad outlines share these rows; keys start at KEYS_Y0. */
 #define DEVICE_Y0 35
@@ -287,6 +293,7 @@ typedef struct {
     int full;
     int cat_ox;               /* shift of the cat from cat coordinates */
     Rect keyboard, pad;       /* outlines */
+    int desk_x0, desk_x1;
     int keys_x0, keys_w;      /* key area */
     float shoulder_x[2];      /* per paw */
     float shoulder_y;
@@ -339,6 +346,8 @@ typedef struct {
     int outline;                  /* CAT_OUTLINE_* */
     int figure;                   /* CAT_BODY_* */
     int no_desk;                  /* the desk is hidden: keyboard and mouse float */
+    int desk_length;              /* percent of the usual one */
+    int no_pad;                   /* the mouse pad is hidden */
     int lean;                     /* the cat leans sideways towards a far paw, pixels */
     uint32_t odd_iris[2];         /* colours of odd eyes */
     uint32_t custom_letter;       /* the custom letter colour */
@@ -388,7 +397,7 @@ struct CatState {
     int colors[CAT_PART_COUNT];
     int outline;
     int figure;
-    int no_desk;
+    int no_desk, no_pad, desk_length;
     double mouse_hold, sleep_after; /* seconds; sleep_after 0 = never */
     float lean;
     uint32_t odd_iris[2];
@@ -403,11 +412,11 @@ struct CatState {
 /* Drawing calls are shifted by (ox, oy), so the cat can be drawn in its own
    coordinates wherever it sits; composite() works on raw pixels. */
 typedef struct {
-    uint8_t px[W * H * 4];
+    uint8_t px[MAX_W * H * 4];
     int ox, oy;
 } Image;
 
-static void clear(Image *im) { memset(im->px, 0, sizeof im->px); }
+static void clear(Image *im) { memset(im->px, 0, (size_t)W * H * 4); }
 
 static void origin(Image *canvas, Image *layer, int ox, int oy) {
     canvas->ox = layer->ox = ox;
@@ -850,20 +859,31 @@ static void draw_head(Image *dst, Image *layer, int eyes, int look_x, int look_y
     else draw_big_face(dst, eyes, look_x, look_y, smile, whiskers);
 }
 
-static void draw_desk(Image *dst, Image *layer) {
+/* Streaks of the wood grain on the front edge (x0, x1, y); they repeat along a
+   long desk. Returns 0 for a streak that does not fit on this one. */
+#define GRAIN_COUNT 12
+static int desk_grain(const Layout *L, int i, int *x0, int *x1, int *y) {
+    static const int streaks[4][3] = {{8, 14, 55}, {29, 33, 54}, {52, 60, 56}, {72, 77, 54}};
+    int shift = (i / 4 - 1) * SCENE_W;
+    *x0 = streaks[i % 4][0] + shift;
+    *x1 = streaks[i % 4][1] + shift;
+    *y = streaks[i % 4][2];
+    return *x0 >= L->desk_x0 + 3 && *x1 <= L->desk_x1 - 3;
+}
+
+static void draw_desk(Image *dst, Image *layer, const Layout *L) {
+    int i, a, b, y, x0 = L->desk_x0, x1 = L->desk_x1;
     clear(layer);
-    fill_rect(layer, 1, 34, SCENE_W - 2, 50, C_DESK);
-    fill_rect(layer, 1, 51, SCENE_W - 2, 51, C_DESK_L);
-    fill_rect(layer, 1, 52, SCENE_W - 2, 58, C_DESK_D);
-    erase(layer, 1, 34);
-    erase(layer, SCENE_W - 2, 34);
-    erase(layer, 1, 58);
-    erase(layer, SCENE_W - 2, 58);
+    fill_rect(layer, x0, 34, x1, 50, C_DESK);
+    fill_rect(layer, x0, 51, x1, 51, C_DESK_L);
+    fill_rect(layer, x0, 52, x1, 58, C_DESK_D);
+    erase(layer, x0, 34);
+    erase(layer, x1, 34);
+    erase(layer, x0, 58);
+    erase(layer, x1, 58);
     composite(dst, layer, C_OUT);
-    fill_rect(dst, 8, 55, 14, 55, C_GRAIN);
-    fill_rect(dst, 29, 54, 33, 54, C_GRAIN);
-    fill_rect(dst, 52, 56, 60, 56, C_GRAIN);
-    fill_rect(dst, 72, 54, 77, 54, C_GRAIN);
+    for (i = 0; i < GRAIN_COUNT; i++)
+        if (desk_grain(L, i, &a, &b, &y)) fill_rect(dst, a, y, b, y, C_GRAIN);
 }
 
 /* ---------------------------------------------------------------- tiny font */
@@ -1168,7 +1188,15 @@ static void mirror(Rect *r) {
     r->x1 = SCENE_W - 1 - x0;
 }
 
-static Layout make_layout(int left_handed, int full, int figure) {
+/* Length of a desk of `percent` of the usual one, in pixels (even). */
+static int desk_pixels(int percent) { return DESK_W * percent / 200 * 2; }
+
+static void set_picture_width(int no_desk, int desk_length) {
+    int extra = (desk_pixels(desk_length) - DESK_W) / 2;
+    picture_extra = no_desk || extra < 0 ? 0 : extra;
+}
+
+static Layout make_layout(int left_handed, int full, int figure, int desk_length) {
     Layout L;
     int center;
     L.full = full;
@@ -1200,6 +1228,13 @@ static Layout make_layout(int left_handed, int full, int figure) {
         L.cat_ox = (SCENE_W - center) - CAT_CENTER_X;
         L.mouse_paw = PAW_LEFT;
     }
+    /* The desk is centred, but never shorter than what stands on it. */
+    L.desk_x0 = (SCENE_W - desk_pixels(desk_length)) / 2;
+    L.desk_x1 = SCENE_W - 1 - L.desk_x0;
+    if (L.desk_x0 > L.pad.x0 - 2 || L.desk_x0 > L.keyboard.x0 - 2)
+        L.desk_x0 = (L.pad.x0 < L.keyboard.x0 ? L.pad.x0 : L.keyboard.x0) - 2;
+    if (L.desk_x1 < L.pad.x1 + 2 || L.desk_x1 < L.keyboard.x1 + 2)
+        L.desk_x1 = (L.pad.x1 > L.keyboard.x1 ? L.pad.x1 : L.keyboard.x1) + 2;
     L.shoulder_x[PAW_RIGHT] = CAT_CENTER_X - BODIES[figure].shoulder_dx + L.cat_ox;
     L.shoulder_x[PAW_LEFT] = CAT_CENTER_X + BODIES[figure].shoulder_dx + L.cat_ox;
     L.shoulder_y = BODIES[figure].shoulder_y;
@@ -1265,13 +1300,16 @@ static void draw_mouse(Image *dst, Image *layer, const Layout *L, const Pose *p)
     int mx = p->mouse_x, my = p->mouse_y;
     uint32_t wheel_hi, wheel_lo;
 
-    clear(layer);
-    fill_rect(layer, L->pad.x0 + 1, L->pad.y0 + 1, L->pad.x1 - 1, L->pad.y1 - 1, C_PAD);
-    composite(dst, layer, C_OUT);
-    fill_rect(dst, L->pad.x0 + 1, L->pad.y0 + 1, L->pad.x1 - 1, L->pad.y0 + 1, C_PAD_L);
+    if (!p->no_pad) {
+        clear(layer);
+        fill_rect(layer, L->pad.x0 + 1, L->pad.y0 + 1, L->pad.x1 - 1, L->pad.y1 - 1, C_PAD);
+        composite(dst, layer, C_OUT);
+        fill_rect(dst, L->pad.x0 + 1, L->pad.y0 + 1, L->pad.x1 - 1, L->pad.y0 + 1, C_PAD_L);
+    }
 
-    /* Rows my-4 .. my+5. The mouse faces the cat: the paw covers its back and
-       the buttons point at the viewer, so the cat's left button is on our right. */
+    /* Rows my-4 .. my+5. The mouse faces the cat: the paw lies on its back and
+       reaches the long buttons, which point at the viewer, so the cat's left
+       button is on our right. */
     clear(layer);
     fill_rect(layer, mx - 3, my - 4, mx + 3, my + 5, C_MOUSE);
     fill_rect(layer, mx - 2, my + 5, mx + 2, my + 5, C_MOUSE_S);
@@ -1360,6 +1398,7 @@ static void use_colors(const Pose *p) {
     pad_theme = &PADS[p->colors[CAT_PART_PAD]];
     outline_mode = p->outline;
     body = &BODIES[p->figure];
+    set_picture_width(p->no_desk, p->desk_length);
     body_cut = p->no_desk && !body->sits ? DEVICE_Y1 - 1 : 0;
 }
 
@@ -1851,19 +1890,19 @@ static void toon_head(Smooth *c, int eyes, int look_x, int look_y, int smile) {
     }
 }
 
-static void toon_desk(Smooth *c) {
-    float x1 = (float)SCENE_W - 0.6f;
-    sm_rrect(c, 0.6f, 33.6f, x1, 59.4f, 1.6f, c->ow, INK);
-    sm_rrect(c, 0.6f, 33.6f, x1, 59.4f, 1.6f, 0.0f, C_DESK);
-    sm_clip(c, 0.0f, 51.0f, (float)W, 52.0f);
-    sm_rrect(c, 0.6f, 33.6f, x1, 59.4f, 1.6f, 0.0f, C_DESK_L);
-    sm_clip(c, 0.0f, 52.0f, (float)W, 61.0f);
-    sm_rrect(c, 0.6f, 33.6f, x1, 59.4f, 1.6f, 0.0f, C_DESK_D);
+static void toon_desk(Smooth *c, const Layout *L) {
+    float x0 = L->desk_x0 - 0.4f, x1 = L->desk_x1 + 1.4f;
+    int i, a, b, y;
+    sm_rrect(c, x0, 33.6f, x1, 59.4f, 1.6f, c->ow, INK);
+    sm_rrect(c, x0, 33.6f, x1, 59.4f, 1.6f, 0.0f, C_DESK);
+    sm_clip(c, x0, 51.0f, x1, 52.0f);
+    sm_rrect(c, x0, 33.6f, x1, 59.4f, 1.6f, 0.0f, C_DESK_L);
+    sm_clip(c, x0, 52.0f, x1, 61.0f);
+    sm_rrect(c, x0, 33.6f, x1, 59.4f, 1.6f, 0.0f, C_DESK_D);
     sm_noclip(c);
-    sm_capsule(c, 8.5f, 55.5f, 14.5f, 55.5f, 0.22f, 0.0f, C_GRAIN);
-    sm_capsule(c, 29.5f, 54.5f, 33.5f, 54.5f, 0.22f, 0.0f, C_GRAIN);
-    sm_capsule(c, 52.5f, 56.5f, 60.5f, 56.5f, 0.22f, 0.0f, C_GRAIN);
-    sm_capsule(c, 72.5f, 54.5f, 77.5f, 54.5f, 0.22f, 0.0f, C_GRAIN);
+    for (i = 0; i < GRAIN_COUNT; i++)
+        if (desk_grain(L, i, &a, &b, &y))
+            sm_capsule(c, a + 0.5f, y + 0.5f, b + 0.5f, y + 0.5f, 0.22f, 0.0f, C_GRAIN);
 }
 
 static void toon_keyboard(Smooth *c, const Layout *L, const uint32_t *lit) {
@@ -1893,12 +1932,14 @@ static void toon_mouse(Smooth *c, const Layout *L, const Pose *p) {
     float px0 = L->pad.x0 + 0.6f, py0 = L->pad.y0 + 0.6f, px1 = L->pad.x1 + 0.4f, py1 = L->pad.y1 + 0.4f;
     uint32_t wheel = (p->wheel || (p->buttons & (1 << CAT_BUTTON_MIDDLE))) ? C_HOT : C_WHEEL;
 
-    part_colors(c, C_PAD, C_OUT);
-    sm_rrect(c, px0, py0, px1, py1, 1.5f, c->ow, INK);
-    sm_rrect(c, px0, py0, px1, py1, 1.5f, 0.0f, C_PAD);
-    sm_clip(c, 0.0f, py0, (float)W, py0 + 1.2f);
-    sm_rrect(c, px0, py0, px1, py1, 1.5f, 0.0f, C_PAD_L);
-    sm_noclip(c);
+    if (!p->no_pad) {
+        part_colors(c, C_PAD, C_OUT);
+        sm_rrect(c, px0, py0, px1, py1, 1.5f, c->ow, INK);
+        sm_rrect(c, px0, py0, px1, py1, 1.5f, 0.0f, C_PAD);
+        sm_clip(c, 0.0f, py0, (float)W, py0 + 1.2f);
+        sm_rrect(c, px0, py0, px1, py1, 1.5f, 0.0f, C_PAD_L);
+        sm_noclip(c);
+    }
 
     part_colors(c, C_MOUSE, C_OUT);
     sm_rrect(c, x0, y0, x1, y1, 3.3f, c->ow, INK);
@@ -2063,7 +2104,7 @@ static void toon_bubbles(Smooth *c, const Pose *p, int right) {
 }
 
 static void render_cartoon(const Pose *p, Smooth *c) {
-    Layout L = make_layout(p->left_handed, p->full, p->figure);
+    Layout L = make_layout(p->left_handed, p->full, p->figure, p->desk_length);
     int i;
     apply_lean(&L, p->lean);
     use_colors(p);
@@ -2075,7 +2116,7 @@ static void render_cartoon(const Pose *p, Smooth *c) {
     if (body->sits && !p->no_desk) {
         sm_origin(c, (float)SX, (float)TOP);
         part_colors(c, C_DESK, C_OUT);
-        toon_desk(c);
+        toon_desk(c, &L);
     }
     sm_origin(c, (float)(L.cat_ox + SX), (float)TOP);
     part_colors(c, coat->fur, coat->outline);
@@ -2086,7 +2127,7 @@ static void render_cartoon(const Pose *p, Smooth *c) {
     sm_origin(c, (float)SX, (float)TOP);
     if (!body->sits && !p->no_desk) {
         part_colors(c, C_DESK, C_OUT);
-        toon_desk(c);
+        toon_desk(c, &L);
     }
     part_colors(c, C_CASE, C_OUT);
     toon_keyboard(c, &L, p->keys);
@@ -2122,7 +2163,10 @@ static float frand(CatState *c) {
     return (c->rng & 0xFFFFFF) / (float)0x1000000;
 }
 
-static Layout layout_of(const CatState *c) { return make_layout(c->left_handed, c->full_keyboard, c->figure); }
+static Layout layout_of(const CatState *c) {
+    set_picture_width(c->no_desk, c->desk_length);
+    return make_layout(c->left_handed, c->full_keyboard, c->figure, c->desk_length);
+}
 
 static void approach(float *value, float target, double dt, float speed) {
     *value += (target - *value) * (1.0f - expf(-(float)dt * speed));
@@ -2203,6 +2247,8 @@ static void make_pose(const CatState *c, Pose *p) {
     p->outline = c->outline;
     p->figure = c->figure;
     p->no_desk = c->no_desk;
+    p->desk_length = c->desk_length;
+    p->no_pad = c->no_pad;
     p->lean = (int)floorf(c->lean + 0.5f);
     p->odd_iris[0] = c->odd_iris[0];
     p->odd_iris[1] = c->odd_iris[1];
@@ -2270,14 +2316,14 @@ static void make_pose(const CatState *c, Pose *p) {
 static void render_pose(const Pose *p, Image *canvas) {
     Image layer;
     int i;
-    Layout L = make_layout(p->left_handed, p->full, p->figure);
+    Layout L = make_layout(p->left_handed, p->full, p->figure, p->desk_length);
     apply_lean(&L, p->lean);
     use_colors(p);
     clear(canvas);
 
     if (body->sits && !p->no_desk) { /* a sitting cat sits on the desk, behind the keyboard */
         origin(canvas, &layer, SX, TOP);
-        draw_desk(canvas, &layer);
+        draw_desk(canvas, &layer, &L);
     }
     origin(canvas, &layer, L.cat_ox + SX, TOP);
     draw_tail(canvas, &layer, p->tail);
@@ -2285,7 +2331,7 @@ static void render_pose(const Pose *p, Image *canvas) {
     draw_head(canvas, &layer, p->eyes, p->look_x, p->look_y, p->smile, 1);
 
     origin(canvas, &layer, SX, TOP);
-    if (!body->sits && !p->no_desk) draw_desk(canvas, &layer);
+    if (!body->sits && !p->no_desk) draw_desk(canvas, &layer, &L);
     draw_keyboard(canvas, &layer, &L, p->keys);
     draw_mouse(canvas, &layer, &L, p);
     for (i = 0; i < 2; i++)
@@ -2402,6 +2448,7 @@ CatState *cat_create(uint32_t seed) {
     c->mouse_hold = MOUSE_HOLD;
     c->sleep_after = SLEEP_AFTER;
     c->letters = 2;
+    c->desk_length = 100;
     c->cursor_x = c->cursor_y = 0.5f;
     c->next_blink = 2.0 + frand(c) * 3.0;
     cat_shuffle_odd_eyes(c);
@@ -2495,7 +2542,25 @@ void cat_set_letter_size(CatState *c, int size) { c->letters = size < 1 ? 1 : si
 
 void cat_set_keyboard_blocked(CatState *c, int blocked) { c->keyboard_blocked = blocked != 0; }
 
-void cat_set_desk(CatState *c, int shown) { c->no_desk = !shown; }
+void cat_set_desk(CatState *c, int shown) {
+    if (c->no_desk == !shown) return;
+    c->no_desk = !shown;
+    c->bubble_count = 0; /* the picture may get wider or narrower */
+}
+
+void cat_set_desk_length(CatState *c, int percent) {
+    percent = percent < CAT_DESK_LENGTH_MIN ? CAT_DESK_LENGTH_MIN : percent > CAT_DESK_LENGTH_MAX ? CAT_DESK_LENGTH_MAX : percent;
+    if (percent == c->desk_length) return;
+    c->desk_length = percent;
+    c->bubble_count = 0;
+}
+
+void cat_set_pad(CatState *c, int shown) { c->no_pad = !shown; }
+
+int cat_picture_width(const CatState *c) {
+    set_picture_width(c->no_desk, c->desk_length);
+    return W;
+}
 
 void cat_set_mouse_hold(CatState *c, double seconds) { c->mouse_hold = seconds < 0.1 ? 0.1 : seconds; }
 
@@ -2720,7 +2785,7 @@ void cat_render(const CatState *c, uint8_t *rgba) {
     Image canvas;
     make_pose(c, &pose);
     render_pose(&pose, &canvas);
-    memcpy(rgba, canvas.px, sizeof canvas.px);
+    memcpy(rgba, canvas.px, (size_t)W * H * 4);
 }
 
 void cat_set_style(CatState *c, int style) {
@@ -2760,6 +2825,7 @@ void cat_render_icon(uint8_t *rgba) {
     outline_mode = CAT_OUTLINE_NORMAL;
     body = &BODIES[CAT_BODY_CLASSIC];
     body_cut = 0;
+    picture_extra = 0;
     origin(&canvas, &layer, 0, 0);
     clear(&canvas);
     draw_head(&canvas, &layer, EYES_OPEN, 0, 0, 0, 0);

@@ -42,8 +42,10 @@ Windows.
   keyboard, mouse, mouse pad and letters (any colour you like), in the
   Colours menu.
 - **Random Cat** shuffles everything that changes how the cat looks: style,
-  figure, coat, outline, colours, keyboard, desk and key names.
-- The desk can be hidden; then the keyboard and mouse float in the air.
+  figure, coat, outline, colours, keyboard, desk, mouse pad and key names.
+- The desk and the mouse pad can be hidden, each on its own; without a desk
+  the keyboard and mouse float in the air. The desk can also be shorter or up
+  to three times longer than usual.
 
 - Types the same key as you with both paws and lights it up: left-hand keys
   with the left paw, right-hand keys with the right one, the space bar with
@@ -70,7 +72,8 @@ Windows.
 - Follows the cursor with its eyes, blinks, falls asleep (Zzz) when you are
   away and wakes up at any input.
 - Fine tuning: type in your own numbers for how soon the cat lets go of the
-  mouse (0.1–60 s) and falls asleep (5 s – 1 hour, or never).
+  mouse (0.1–60 s), falls asleep (5 s – 1 hour, or never) and how long its
+  desk is (60–300% of the usual one).
 - Drag it by the desk or body. Everything is in the menu bar / tray menu or
   on a right-click on the cat, and is remembered: size 2×–6× (up to 10× on
   Windows), always on top, and all of the above.
@@ -172,7 +175,7 @@ The result is `build/Release/WorkingCat.exe`, with no dependencies.
 | `core/` | Shared C core: the cat's state, animation, figures, coats and every drawing style |
 | `macos/` | The macOS app in Swift/AppKit |
 | `windows/` | The Windows app in C++/Win32 |
-| `tools/` | Previews and icons rendered from the core (`make-assets.sh`), commits (`commit.py`) |
+| `tools/` | Previews and icons rendered from the core (`make-assets.sh`) |
 
 The cat is drawn entirely in code — ellipses, triangles and capsules, no
 image files. The platform parts only pass keyboard and mouse events to the

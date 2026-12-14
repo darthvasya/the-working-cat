@@ -43,8 +43,9 @@ final class CatView: NSView {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
         // Render at the real pixel size of the view, so the cartoon style is crisp on Retina.
         let backing = window?.backingScaleFactor ?? 2
-        let scale = max(1, Int((bounds.width * backing / CGFloat(CAT_WIDTH)).rounded()))
-        let width = Int(CAT_WIDTH) * scale, height = Int(CAT_HEIGHT) * scale
+        let catWidth = cat_picture_width(cat)
+        let scale = max(1, Int((bounds.width * backing / CGFloat(catWidth)).rounded()))
+        let width = Int(catWidth) * scale, height = Int(CAT_HEIGHT) * scale
         if pixels.count != width * height * 4 { pixels = [UInt8](repeating: 0, count: width * height * 4) }
         cat_render_scaled(cat, &pixels, Int32(scale))
         guard let provider = CGDataProvider(data: Data(pixels) as CFData),
@@ -65,7 +66,7 @@ final class CatView: NSView {
     /// Pressing on the top of the head pets the cat; pressing anywhere else drags it.
     override func mouseDown(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
-        let x = Float(point.x / bounds.width) * Float(CAT_WIDTH)
+        let x = Float(point.x / bounds.width) * Float(cat_picture_width(cat))
         let y = Float((bounds.height - point.y) / bounds.height) * Float(CAT_HEIGHT)
         if cat_head_hit(cat, x, y) != 0 {
             petting = true
