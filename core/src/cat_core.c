@@ -6,6 +6,7 @@
  * layer is put onto the canvas with a one-pixel outline around it.
  */
 #include "cat_core.h"
+#include "cat_stats_internal.h"
 
 #include <math.h>
 #include <stdlib.h>
@@ -350,6 +351,7 @@ typedef struct {
 } Pose;
 
 struct CatState {
+    CatStats stats;
     double time;
     uint32_t rng;
     int style, left_handed, full_keyboard;
@@ -2346,6 +2348,11 @@ static void copy_label(const char *label, char *out) {
     while ((cp = utf8_next(&label)) && n + 3 < BUBBLE_LABEL) n += utf8_put(to_upper(cp), out + n);
 }
 
+static const char *key_name(const CatState *c, int row, float x) {
+    const Key *k = &full_keys[find_key(1, row, x)];
+    return c->pc_labels && k->pc_label ? k->pc_label : k->label;
+}
+
 static void spawn_bubble(CatState *c, int row, float x, const char *label) {
     Bubble *b;
     char icon[4] = {0};
@@ -2353,14 +2360,10 @@ static void spawn_bubble(CatState *c, int row, float x, const char *label) {
     Layout L = layout_of(c);
     Rect key = key_rect(&L, layout_key(&L, find_key(L.full, row, x)));
     if (c->bubble_mode == CAT_BUBBLES_OFF) return;
-    if (!label) {
-        const Key *k = &full_keys[find_key(1, row, x)];
-        label = c->pc_labels && k->pc_label ? k->pc_label : k->label;
-    }
+    if (!label) label = key_name(c, row, x);
     if (!label || !*label) return;
     if (!label_ok(label)) { /* a character the font cannot draw: use the key's own name */
-        const Key *k = &full_keys[find_key(1, row, x)];
-        label = c->pc_labels && k->pc_label ? k->pc_label : k->label;
+        label = key_name(c, row, x);
         if (!label) return;
     }
     if (c->key_icons) {
@@ -2407,7 +2410,15 @@ CatState *cat_create(uint32_t seed) {
     return c;
 }
 
-void cat_destroy(CatState *cat) { free(cat); }
+CatStats *cat_stats_start(CatState *cat) {
+    cat->stats.enabled = 1;
+    return &cat->stats;
+}
+
+void cat_destroy(CatState *cat) {
+    if (cat) cat_stats_clear(&cat->stats);
+    free(cat);
+}
 
 void cat_set_keyboard(CatState *c, int layout) {
     int full = layout == CAT_KEYBOARD_FULL;
@@ -2454,6 +2465,7 @@ void cat_pet(CatState *c, int on) {
     c->last_activity = c->time;
     if (on) {
         int i;
+        cat_stats_record(&c->stats, PET);
         c->mouse_until = -100.0;
         for (i = 0; i < 3; i++) {
             c->buttons[i] = 0;
@@ -2548,6 +2560,12 @@ void cat_key_named(CatState *c, int key_id, int down, float x, int row, const ch
             c->held_count--;
         }
         paw = choose_paw(c, &L, row, x);
+        if (c->stats.enabled) {
+            char name[BUBBLE_LABEL];
+            const char *base = label ? label : key_name(c, row, x);
+            copy_label(base ? base : "", name);
+            cat_stats_key(&c->stats, paw == PAW_LEFT ? KEY_LEFT_PAW : KEY_RIGHT_PAW, name);
+        }
         c->held[c->held_count].id = key_id;
         c->held[c->held_count].row = row;
         c->held[c->held_count].x = x;
@@ -2597,7 +2615,10 @@ void cat_mouse_move(CatState *c, float x, float y) {
 }
 
 void cat_mouse_button(CatState *c, int button, int down) {
-    if (button < 0 || button > 2 || c->petting) return;
+    static const CatAction clicks[] = {CLICK_LEFT, CLICK_RIGHT, CLICK_MIDDLE};
+    if (button < 0 || button > 2) return;
+    if (down && !c->buttons[button]) cat_stats_record(&c->stats, clicks[button]);
+    if (c->petting) return;
     c->last_activity = c->time;
     c->mouse_until = c->time + c->mouse_hold;
     if (!down && c->buttons[button]) c->button_glow[button] = BUTTON_GLOW;
@@ -2605,6 +2626,7 @@ void cat_mouse_button(CatState *c, int button, int down) {
 }
 
 void cat_scroll(CatState *c, float notches) {
+    if (notches != 0) cat_stats_record(&c->stats, SCROLL);
     c->last_activity = c->time;
     c->mouse_until = c->time + c->mouse_hold;
     c->wheel_travel += fabsf(notches);

@@ -36,6 +36,7 @@
 
 #include "cat_core.h"
 #include "resource.h"
+#include "statistics.h"
 
 namespace {
 
@@ -60,6 +61,7 @@ enum Command : UINT {
     kCmdDesk = 241,
     kCmdRandomCat = 242,
     kCmdTuning = 250,
+    kCmdStatistics = 251,
     kCmdStyleBase = 210, // + CAT_STYLE_*
     kCmdCoatBase = 300,  // + CAT_COAT_*
     kCmdColorBase = 400,   // + part * 20 + choice
@@ -667,6 +669,8 @@ void HandleCommand(UINT command) {
         g.bubbleMode = static_cast<int>(command - kCmdBubbleBase);
         ApplyCatSettings();
         WriteSetting(L"BubbleMode", static_cast<DWORD>(g.bubbleMode));
+    } else if (command == kCmdStatistics) {
+        ShowStatistics(g.instance, g.iconLarge, g.russian);
     } else if (command == kCmdCorner) {
         MoveToCorner();
     } else if (command == kCmdQuit) {
@@ -753,6 +757,7 @@ void ShowMenu() {
     AppendMenuW(keyboardMenu, MF_STRING | (g.fullKeyboard ? MF_CHECKED : MF_UNCHECKED), kCmdKeyboardFull,
                 Text(L"Full", L"Полная"));
     HMENU menu = CreatePopupMenu();
+    AppendMenuW(menu, MF_STRING, kCmdStatistics, Text(L"Daily statistics…", L"Статистика по дням…"));
     AppendMenuW(menu, MF_STRING, kCmdRandomCat, Text(L"Random cat", L"Случайный котик"));
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(sizeMenu), Text(L"Size", L"Размер"));
@@ -791,6 +796,10 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
     switch (msg) {
     case WM_TIMER:
         if (wParam == kTimerId) Tick();
+        if (wParam == kStatsTimer) SaveStatistics();
+        return 0;
+    case WM_ENDSESSION:
+        if (wParam) SaveStatistics();
         return 0;
     case WM_MOUSEACTIVATE:
         return MA_NOACTIVATE; // never steal focus from the user's app
@@ -854,6 +863,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
         EnsureOnScreen();
         return 0;
     case WM_DESTROY:
+        KillTimer(hwnd, kStatsTimer);
         KillTimer(hwnd, kTimerId);
         RemoveTrayIcon();
         PostQuitMessage(0);
@@ -945,6 +955,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
     ShowWindow(g.hwnd, SW_SHOWNOACTIVATE);
     AddTrayIcon();
 
+    StartStatistics(g.cat);
+    SetTimer(g.hwnd, kStatsTimer, 30000, nullptr);
     g.keyboardHook = SetWindowsHookExW(WH_KEYBOARD_LL, KeyboardHook, instance, 0);
     g.mouseHook = SetWindowsHookExW(WH_MOUSE_LL, MouseHook, instance, 0);
     cat_set_keyboard_blocked(g.cat, g.keyboardHook ? 0 : 1);
@@ -952,12 +964,14 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
 
     MSG msg;
     while (GetMessageW(&msg, nullptr, 0, 0) > 0) {
+        if (HandleStatisticsMessage(&msg)) continue;
         TranslateMessage(&msg);
         DispatchMessageW(&msg);
     }
 
     if (g.keyboardHook) UnhookWindowsHookEx(g.keyboardHook);
     if (g.mouseHook) UnhookWindowsHookEx(g.mouseHook);
+    SaveStatistics();
     if (g.dib) {
         SelectObject(g.memDC, g.oldBitmap);
         DeleteObject(g.dib);

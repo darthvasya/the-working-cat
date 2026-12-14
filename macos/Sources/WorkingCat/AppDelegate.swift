@@ -13,6 +13,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var lastTick = CACurrentMediaTime()
     private var lastButtons = 0
     private let defaults = UserDefaults.standard
+    private var statistics: Statistics!
 
     private static let scales = 2...6
 
@@ -99,6 +100,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // MARK: - Lifecycle
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        statistics = Statistics(cat: cat)
         applyCatSettings()
         catView = CatView(cat: cat)
         catView.menuProvider = { [unowned self] in
@@ -130,6 +132,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        statistics.save()
         savePosition()
     }
 
@@ -266,6 +269,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func fill(_ menu: NSMenu) {
+        menu.addItem(withTitle: Strings.statistics + "…", action: #selector(openStatistics), keyEquivalent: "").target = self
         menu.addItem(withTitle: Strings.randomCat, action: #selector(randomCat), keyEquivalent: "").target = self
         menu.addItem(.separator())
 
@@ -428,6 +432,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     /// Fine tuning: the user types their own numbers within the ranges.
+    @objc private func openStatistics() { statistics.show() }
+
     @objc private func openTuning() {
         func field(_ value: Double) -> NSTextField {
             let field = NSTextField(string: Strings.number(value))
