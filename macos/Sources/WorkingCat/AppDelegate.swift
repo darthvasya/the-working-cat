@@ -288,156 +288,92 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         fill(menu)
     }
 
+    /// The menu, grouped by what a setting is about: the cat, its workplace,
+    /// the names of keys, the drawing, the window.
     private func fill(_ menu: NSMenu) {
-        menu.addItem(withTitle: Strings.statistics + "…", action: #selector(openStatistics), keyEquivalent: "").target = self
-        menu.addItem(withTitle: Strings.randomCat, action: #selector(randomCat), keyEquivalent: "").target = self
+        add(Strings.statistics + "…", #selector(openStatistics), to: menu)
+        add(Strings.randomCat, #selector(randomCat), to: menu)
         menu.addItem(.separator())
 
-        let sizeMenu = NSMenu()
-        for value in Self.scales {
-            let item = NSMenuItem(title: "\(value)×", action: #selector(chooseScale(_:)), keyEquivalent: "")
-            item.target = self
-            item.tag = value
-            item.state = value == scale ? .on : .off
-            sizeMenu.addItem(item)
-        }
-        let sizeItem = NSMenuItem(title: Strings.size, action: nil, keyEquivalent: "")
-        sizeItem.submenu = sizeMenu
-        menu.addItem(sizeItem)
+        let catMenu = addSubmenu(Strings.cat, to: menu)
+        addChoices(Array(Strings.figures.prefix(Int(CAT_BODY_COUNT))), chosen: defaults.integer(forKey: "figure"),
+                   #selector(chooseFigure(_:)), to: addSubmenu(Strings.figure, to: catMenu))
+        addChoices(Strings.coats, chosen: coat, #selector(chooseCoat(_:)), to: addSubmenu(Strings.coat, to: catMenu))
+        addColors(CAT_PART_EYES, to: addSubmenu(Strings.eyes, to: catMenu))
+        addColors(CAT_PART_WHISKERS, to: addSubmenu(Strings.whiskers, to: catMenu))
+        catMenu.addItem(.separator())
+        add(Strings.leftHanded, #selector(toggleLeftHanded), on: leftHanded, to: catMenu)
 
-        let styleMenu = NSMenu()
-        for (index, title) in Strings.styles.enumerated() where index < Int(CAT_STYLE_COUNT) {
-            let item = NSMenuItem(title: title, action: #selector(chooseStyle(_:)), keyEquivalent: "")
-            item.target = self
-            item.tag = index
-            item.state = index == style ? .on : .off
-            styleMenu.addItem(item)
-        }
-        let styleItem = NSMenuItem(title: Strings.style, action: nil, keyEquivalent: "")
-        styleItem.submenu = styleMenu
-        menu.addItem(styleItem)
+        let placeMenu = addSubmenu(Strings.workplace, to: menu)
+        let deskMenu = addSubmenu(Strings.desk, to: placeMenu)
+        add(Strings.show, #selector(toggleDesk), on: defaults.object(forKey: "desk") as? Bool ?? true, to: deskMenu)
+        add(Strings.deskLengthItem, #selector(openDeskLength), to: deskMenu)
+        deskMenu.addItem(.separator())
+        addColors(CAT_PART_DESK, to: deskMenu)
+        let keyboardMenu = addSubmenu(Strings.keyboard, to: placeMenu)
+        addChoices([Strings.keyboardSimple, Strings.keyboardFull], chosen: fullKeyboard ? 1 : 0,
+                   #selector(chooseKeyboard(_:)), to: keyboardMenu)
+        keyboardMenu.addItem(.separator())
+        addColors(CAT_PART_KEYBOARD, to: keyboardMenu)
+        addColors(CAT_PART_MOUSE, to: addSubmenu(Strings.mouse, to: placeMenu))
+        let padMenu = addSubmenu(Strings.pad, to: placeMenu)
+        add(Strings.show, #selector(togglePad), on: defaults.object(forKey: "pad") as? Bool ?? true, to: padMenu)
+        padMenu.addItem(.separator())
+        addColors(CAT_PART_PAD, to: padMenu)
 
-        let figureMenu = NSMenu()
-        let figure = defaults.integer(forKey: "figure")
-        for (index, title) in Strings.figures.enumerated() where index < Int(CAT_BODY_COUNT) {
-            let item = NSMenuItem(title: title, action: #selector(chooseFigure(_:)), keyEquivalent: "")
-            item.target = self
-            item.tag = index
-            item.state = index == figure ? .on : .off
-            figureMenu.addItem(item)
-        }
-        let figureItem = NSMenuItem(title: Strings.figure, action: nil, keyEquivalent: "")
-        figureItem.submenu = figureMenu
-        menu.addItem(figureItem)
-
-        let outlineMenu = NSMenu()
-        let outline = defaults.integer(forKey: "outline")
-        for (index, title) in Strings.outlines.enumerated() where index < Int(CAT_OUTLINE_COUNT) {
-            let item = NSMenuItem(title: title, action: #selector(chooseOutline(_:)), keyEquivalent: "")
-            item.target = self
-            item.tag = index
-            item.state = index == outline ? .on : .off
-            outlineMenu.addItem(item)
-        }
-        let outlineItem = NSMenuItem(title: Strings.outline, action: nil, keyEquivalent: "")
-        outlineItem.submenu = outlineMenu
-        menu.addItem(outlineItem)
-
-        let coatMenu = NSMenu()
-        for (index, title) in Strings.coats.enumerated() {
-            let item = NSMenuItem(title: title, action: #selector(chooseCoat(_:)), keyEquivalent: "")
-            item.target = self
-            item.tag = index
-            item.state = index == coat ? .on : .off
-            coatMenu.addItem(item)
-        }
-        let coatItem = NSMenuItem(title: Strings.coat, action: nil, keyEquivalent: "")
-        coatItem.submenu = coatMenu
-        menu.addItem(coatItem)
-
-        let colorsMenu = NSMenu()
-        for (part, entry) in Strings.colorParts.enumerated() {
-            let partMenu = NSMenu()
-            let chosen = defaults.integer(forKey: "color\(part)")
-            let count = min(entry.options.count, Int(cat_color_count(Int32(part))))
-            for choice in 0..<count {
-                let item = NSMenuItem(title: entry.options[choice], action: #selector(chooseColor(_:)), keyEquivalent: "")
-                item.target = self
-                item.tag = part * 100 + choice
-                item.state = choice == chosen ? .on : .off
-                partMenu.addItem(item)
-            }
-            let partItem = NSMenuItem(title: entry.title, action: nil, keyEquivalent: "")
-            partItem.submenu = partMenu
-            colorsMenu.addItem(partItem)
-        }
-        let colorsItem = NSMenuItem(title: Strings.colors, action: nil, keyEquivalent: "")
-        colorsItem.submenu = colorsMenu
-        menu.addItem(colorsItem)
-
-        let keyboardMenu = NSMenu()
-        for (title, full) in [(Strings.keyboardSimple, false), (Strings.keyboardFull, true)] {
-            let item = NSMenuItem(title: title, action: #selector(chooseKeyboard(_:)), keyEquivalent: "")
-            item.target = self
-            item.tag = full ? 1 : 0
-            item.state = full == fullKeyboard ? .on : .off
-            keyboardMenu.addItem(item)
-        }
-        let keyboardItem = NSMenuItem(title: Strings.keyboard, action: nil, keyEquivalent: "")
-        keyboardItem.submenu = keyboardMenu
-        menu.addItem(keyboardItem)
-
-        let deskItem = menu.addItem(withTitle: Strings.desk, action: #selector(toggleDesk), keyEquivalent: "")
-        deskItem.target = self
-        deskItem.state = defaults.object(forKey: "desk") as? Bool ?? true ? .on : .off
-
-        let padItem = menu.addItem(withTitle: Strings.pad, action: #selector(togglePad), keyEquivalent: "")
-        padItem.target = self
-        padItem.state = defaults.object(forKey: "pad") as? Bool ?? true ? .on : .off
-
-        let handItem = menu.addItem(withTitle: Strings.leftHanded, action: #selector(toggleLeftHanded), keyEquivalent: "")
-        handItem.target = self
-        handItem.state = leftHanded ? .on : .off
-
-        let bubblesMenu = NSMenu()
-        for (index, title) in Strings.bubbleModes.enumerated() {
-            let item = NSMenuItem(title: title, action: #selector(chooseBubbles(_:)), keyEquivalent: "")
-            item.target = self
-            item.tag = index
-            item.state = index == bubbleMode ? .on : .off
-            bubblesMenu.addItem(item)
-        }
+        let bubblesMenu = addSubmenu(Strings.bubbles, to: menu)
+        addChoices(Strings.bubbleModes, chosen: bubbleMode, #selector(chooseBubbles(_:)), to: bubblesMenu)
         bubblesMenu.addItem(.separator())
-        for (index, title) in Strings.letterSizes.enumerated() {
-            let item = NSMenuItem(title: title, action: #selector(chooseLetterSize(_:)), keyEquivalent: "")
-            item.target = self
-            item.tag = index + 1
-            item.state = index + 1 == letterSize ? .on : .off
-            bubblesMenu.addItem(item)
-        }
-        bubblesMenu.addItem(.separator())
-        let iconsItem = NSMenuItem(title: Strings.keyIcons, action: #selector(toggleKeyIcons), keyEquivalent: "")
-        iconsItem.target = self
-        iconsItem.state = defaults.bool(forKey: "keyIcons") ? .on : .off
-        bubblesMenu.addItem(iconsItem)
-        let bubblesItem = NSMenuItem(title: Strings.bubbles, action: nil, keyEquivalent: "")
-        bubblesItem.submenu = bubblesMenu
-        menu.addItem(bubblesItem)
+        addChoices(Strings.letterSizes, chosen: letterSize, firstTag: 1, #selector(chooseLetterSize(_:)),
+                   to: addSubmenu(Strings.letterSize, to: bubblesMenu))
+        addColors(CAT_PART_LETTERS, to: addSubmenu(Strings.letterColor, to: bubblesMenu))
+        add(Strings.keyIcons, #selector(toggleKeyIcons), on: defaults.bool(forKey: "keyIcons"), to: bubblesMenu)
 
-        menu.addItem(withTitle: Strings.tuningItem, action: #selector(openTuning), keyEquivalent: "").target = self
+        let styleMenu = addSubmenu(Strings.style, to: menu)
+        addChoices(Array(Strings.styles.prefix(Int(CAT_STYLE_COUNT))), chosen: style,
+                   #selector(chooseStyle(_:)), to: styleMenu)
+        styleMenu.addItem(.separator())
+        addChoices(Array(Strings.outlines.prefix(Int(CAT_OUTLINE_COUNT))), chosen: defaults.integer(forKey: "outline"),
+                   #selector(chooseOutline(_:)), to: addSubmenu(Strings.outline, to: styleMenu))
 
-        let topItem = menu.addItem(withTitle: Strings.alwaysOnTop, action: #selector(toggleOnTop), keyEquivalent: "")
-        topItem.target = self
-        topItem.state = onTop ? .on : .off
-        menu.addItem(withTitle: Strings.moveToCorner, action: #selector(moveToCorner), keyEquivalent: "").target = self
+        let windowMenu = addSubmenu(Strings.window, to: menu)
+        addChoices(Self.scales.map { "\($0)×" }, chosen: scale, firstTag: Self.scales.lowerBound,
+                   #selector(chooseScale(_:)), to: addSubmenu(Strings.size, to: windowMenu))
+        add(Strings.alwaysOnTop, #selector(toggleOnTop), on: onTop, to: windowMenu)
+        add(Strings.moveToCorner, #selector(moveToCorner), to: windowMenu)
 
-        if !keyboard.hasAccess {
-            menu.addItem(.separator())
-            menu.addItem(withTitle: Strings.allowKeyboard, action: #selector(allowKeyboard), keyEquivalent: "")
-                .target = self
-        }
+        add(Strings.tuningItem, #selector(openTuning), to: menu)
+
         menu.addItem(.separator())
+        if !keyboard.hasAccess { add(Strings.allowKeyboard, #selector(allowKeyboard), to: menu) }
         menu.addItem(withTitle: Strings.quit, action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+    }
+
+    private func add(_ title: String, _ action: Selector, on: Bool = false, to menu: NSMenu) {
+        let item = menu.addItem(withTitle: title, action: action, keyEquivalent: "")
+        item.target = self
+        item.state = on ? .on : .off
+    }
+
+    private func addSubmenu(_ title: String, to menu: NSMenu) -> NSMenu {
+        let submenu = NSMenu()
+        menu.addItem(withTitle: title, action: nil, keyEquivalent: "").submenu = submenu
+        return submenu
+    }
+
+    /// One item per title, tagged firstTag, firstTag + 1 and so on, with a tick at `chosen`.
+    private func addChoices(_ titles: [String], chosen: Int, firstTag: Int = 0, _ action: Selector, to menu: NSMenu) {
+        for (index, title) in titles.enumerated() {
+            add(title, action, on: firstTag + index == chosen, to: menu)
+            menu.items.last?.tag = firstTag + index
+        }
+    }
+
+    private func addColors(_ part: Int32, to menu: NSMenu) {
+        let titles = Strings.colors[Int(part)].prefix(Int(cat_color_count(part)))
+        let first = Int(part) * 100
+        addChoices(Array(titles), chosen: first + defaults.integer(forKey: "color\(part)"), firstTag: first,
+                   #selector(chooseColor(_:)), to: menu)
     }
 
     @objc private func chooseScale(_ sender: NSMenuItem) {
@@ -452,8 +388,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func openStatistics() { statistics.show() }
 
+    @objc private func openTuning() { showTuning(deskLengthFirst: false) }
+    @objc private func openDeskLength() { showTuning(deskLengthFirst: true) }
+
     /// Fine tuning: the user types their own numbers within the ranges.
-    @objc private func openTuning() {
+    private func showTuning(deskLengthFirst: Bool) {
         func field(_ value: Double) -> NSTextField {
             let field = NSTextField(string: Strings.number(value))
             field.alignment = .right
@@ -481,7 +420,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             alert.accessoryView = grid
             alert.addButton(withTitle: Strings.ok)
             alert.addButton(withTitle: Strings.cancel)
-            alert.window.initialFirstResponder = hold
+            alert.window.initialFirstResponder = deskLengthFirst ? length : hold
             guard alert.runModal() == .alertFirstButtonReturn else { return }
             guard let newHold = Strings.parseNumber(hold.stringValue), Self.mouseHoldRange.contains(newHold) else {
                 problem = Strings.mouseHoldError

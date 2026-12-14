@@ -39,8 +39,7 @@ Windows.
 
 - Separate colours for the eyes (the coat's, dark, yellow, green, blue,
   amber or odd — a random pair every time), whiskers (or none), desk,
-  keyboard, mouse, mouse pad and letters (any colour you like), in the
-  Colours menu.
+  keyboard, mouse, mouse pad and letters (any colour you like).
 - **Random Cat** shuffles everything that changes how the cat looks: style,
   figure, coat, outline, colours, keyboard, desk, mouse pad and key names.
 - The desk and the mouse pad can be hidden, each on its own; without a desk
@@ -75,7 +74,8 @@ Windows.
   mouse (0.1–60 s), falls asleep (5 s – 1 hour, or never) and how long its
   desk is (60–300% of the usual one).
 - Drag it by the desk or body. Everything is in the menu bar / tray menu or
-  on a right-click on the cat, and is remembered: size 2×–6× (up to 10× on
+  on a right-click on the cat, grouped into the cat, its workplace, key names,
+  drawing style and window, and is remembered: size 2×–6× (up to 10× on
   Windows), always on top, and all of the above.
 - Never takes the focus away from your apps; clicks on transparent parts go
   through to what is below.

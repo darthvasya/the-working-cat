@@ -61,6 +61,7 @@ enum Command : UINT {
     kCmdDesk = 241,
     kCmdRandomCat = 242,
     kCmdPad = 243,
+    kCmdDeskLength = 244, // fine tuning, starting at the desk's length
     kCmdTuning = 250,
     kCmdStatistics = 251,
     kCmdStyleBase = 210, // + CAT_STYLE_*
@@ -77,7 +78,6 @@ constexpr int kDeskLengthMin = CAT_DESK_LENGTH_MIN, kDeskLengthMax = CAT_DESK_LE
 
 // Colour choices per part, in the core's order (see CAT_PART_* in cat_core.h).
 struct ColorPart {
-    const wchar_t *en, *ru;
     int count;
     const wchar_t *const *optionsEn, *const *optionsRu;
 };
@@ -105,13 +105,13 @@ static_assert(sizeof(kKeyboardEn) / sizeof(kKeyboardEn[0]) == CAT_KEYBOARD_COLOR
 static_assert(sizeof(kMouseEn) / sizeof(kMouseEn[0]) == CAT_MOUSE_COLORS, "mouse colour names");
 static_assert(sizeof(kPadEn) / sizeof(kPadEn[0]) == CAT_PAD_COLORS, "pad colour names");
 const ColorPart kColorParts[CAT_PART_COUNT] = {
-    {L"Eyes", L"Глаза", CAT_EYE_COLORS, kEyesEn, kEyesRu},
-    {L"Whiskers", L"Усы", CAT_WHISKER_COLORS, kWhiskersEn, kWhiskersRu},
-    {L"Desk", L"Стол", CAT_DESK_COLORS, kDeskEn, kDeskRu},
-    {L"Keyboard", L"Клавиатура", CAT_KEYBOARD_COLORS, kKeyboardEn, kKeyboardRu},
-    {L"Mouse", L"Мышка", CAT_MOUSE_COLORS, kMouseEn, kMouseRu},
-    {L"Mouse pad", L"Коврик", CAT_PAD_COLORS, kPadEn, kPadRu},
-    {L"Letters", L"Буквы", CAT_LETTER_COLORS, kLettersEn, kLettersRu},
+    {CAT_EYE_COLORS, kEyesEn, kEyesRu},
+    {CAT_WHISKER_COLORS, kWhiskersEn, kWhiskersRu},
+    {CAT_DESK_COLORS, kDeskEn, kDeskRu},
+    {CAT_KEYBOARD_COLORS, kKeyboardEn, kKeyboardRu},
+    {CAT_MOUSE_COLORS, kMouseEn, kMouseRu},
+    {CAT_PAD_COLORS, kPadEn, kPadRu},
+    {CAT_LETTER_COLORS, kLettersEn, kLettersRu},
 };
 
 struct App {
@@ -520,8 +520,9 @@ bool GetNumber(HWND dialog, int id, double *value) {
     return end != text && end && *end == 0 && std::isfinite(*value);
 }
 
-// Fine tuning: the user types their own numbers within the ranges.
-INT_PTR CALLBACK TuningDialog(HWND dialog, UINT message, WPARAM wparam, LPARAM) {
+// Fine tuning: the user types their own numbers within the ranges. The parameter
+// is the field to start at.
+INT_PTR CALLBACK TuningDialog(HWND dialog, UINT message, WPARAM wparam, LPARAM lparam) {
     switch (message) {
     case WM_INITDIALOG:
         SetWindowTextW(dialog, Text(L"Fine tuning", L"Тонкие настройки"));
@@ -538,7 +539,9 @@ INT_PTR CALLBACK TuningDialog(HWND dialog, UINT message, WPARAM wparam, LPARAM) 
         SetNumber(dialog, IDC_SLEEP, static_cast<double>(g.sleepAfterS));
         SetNumber(dialog, IDC_LENGTH, static_cast<double>(g.deskLength));
         SetForegroundWindow(dialog);
-        return TRUE;
+        SetFocus(GetDlgItem(dialog, static_cast<int>(lparam)));
+        SendDlgItemMessageW(dialog, static_cast<int>(lparam), EM_SETSEL, 0, -1);
+        return FALSE; // the focus is already set
     case WM_COMMAND:
         if (LOWORD(wparam) == IDOK) {
             double hold = 0.0, sleep = 0.0, length = 0.0;
@@ -639,8 +642,9 @@ void HandleCommand(UINT command) {
         ApplyCatSettings();
         WriteSetting(L"Style", static_cast<DWORD>(g.style));
         Render();
-    } else if (command == kCmdTuning) {
-        if (DialogBoxParamW(g.instance, MAKEINTRESOURCEW(IDD_TUNING), g.hwnd, TuningDialog, 0) == IDOK) {
+    } else if (command == kCmdTuning || command == kCmdDeskLength) {
+        const LPARAM first = command == kCmdDeskLength ? IDC_LENGTH : IDC_HOLD;
+        if (DialogBoxParamW(g.instance, MAKEINTRESOURCEW(IDD_TUNING), g.hwnd, TuningDialog, first) == IDOK) {
             ApplyCatSettings();
             WriteSetting(L"MouseHoldMs", static_cast<DWORD>(g.mouseHoldMs));
             WriteSetting(L"SleepAfterS", static_cast<DWORD>(g.sleepAfterS));
@@ -708,32 +712,41 @@ void HandleCommand(UINT command) {
     }
 }
 
+HMENU AddSubmenu(HMENU menu, const wchar_t *title) {
+    HMENU submenu = CreatePopupMenu();
+    AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(submenu), title);
+    return submenu;
+}
+
+void AddItem(HMENU menu, UINT command, const wchar_t *title, bool checked = false) {
+    AppendMenuW(menu, MF_STRING | (checked ? MF_CHECKED : MF_UNCHECKED), command, title);
+}
+
+void AddSeparator(HMENU menu) { AppendMenuW(menu, MF_SEPARATOR, 0, nullptr); }
+
+// One item per title with commands firstCommand, firstCommand + 1 and so on, ticked at `chosen`.
+void AddChoices(HMENU menu, const wchar_t *const *en, const wchar_t *const *ru, int count, int chosen,
+                UINT firstCommand) {
+    for (int i = 0; i < count; ++i) AddItem(menu, firstCommand + i, Text(en[i], ru[i]), i == chosen);
+}
+
+void AddColors(HMENU menu, int part) {
+    const ColorPart &cp = kColorParts[part];
+    AddChoices(menu, cp.optionsEn, cp.optionsRu, cp.count, g.colors[part], kCmdColorBase + part * 20);
+}
+
+// The menu, grouped by what a setting is about: the cat, its workplace, the
+// names of keys, the drawing, the window.
 void ShowMenu() {
-    HMENU sizeMenu = CreatePopupMenu();
-    for (int s : kScales) {
-        wchar_t label[16];
-        swprintf(label, 16, L"%d×", s);
-        AppendMenuW(sizeMenu, MF_STRING | (s == g.scale ? MF_CHECKED : MF_UNCHECKED), kCmdScaleBase + s, label);
-    }
     static const wchar_t *const stylesEn[] = {L"Pixel", L"Cartoon", L"Pencil sketch", L"Neon"};
     static const wchar_t *const stylesRu[] = {L"Пиксельный", L"Мультяшный", L"Карандаш", L"Неон"};
     static_assert(sizeof(stylesEn) / sizeof(stylesEn[0]) == CAT_STYLE_COUNT, "a name for every style");
-    HMENU styleMenu = CreatePopupMenu();
-    for (int i = 0; i < CAT_STYLE_COUNT; ++i) {
-        AppendMenuW(styleMenu, MF_STRING | (i == g.style ? MF_CHECKED : MF_UNCHECKED), kCmdStyleBase + i,
-                    Text(stylesEn[i], stylesRu[i]));
-    }
     static const wchar_t *const coatsEn[] = {L"Ginger", L"Grey tabby", L"Black", L"Tuxedo",
                                              L"White", L"Siamese", L"Vantablack", L"Calico"};
     static const wchar_t *const coatsRu[] = {L"Рыжий", L"Серый полосатый", L"Чёрный", L"Смокинг",
                                              L"Белый", L"Сиамский", L"Ванта-чёрный", L"Трёхцветный"};
     static_assert(sizeof(coatsEn) / sizeof(coatsEn[0]) == CAT_COAT_COUNT, "a name for every coat");
     static_assert(sizeof(coatsRu) / sizeof(coatsRu[0]) == CAT_COAT_COUNT, "a name for every coat");
-    HMENU coatMenu = CreatePopupMenu();
-    for (int i = 0; i < CAT_COAT_COUNT; ++i) {
-        AppendMenuW(coatMenu, MF_STRING | (i == g.coat ? MF_CHECKED : MF_UNCHECKED), kCmdCoatBase + i,
-                    Text(coatsEn[i], coatsRu[i]));
-    }
     static const wchar_t *const outlinesEn[] = {L"Normal", L"Thin", L"Thick", L"Tinted", L"Sticker", L"None"};
     static const wchar_t *const outlinesRu[] = {L"Обычный", L"Тонкий", L"Толстый", L"В цвет", L"Наклейка",
                                                 L"Без контура"};
@@ -741,74 +754,73 @@ void ShowMenu() {
     static const wchar_t *const bubblesEn[] = {L"Off", L"Clouds", L"Flying letters"};
     static const wchar_t *const bubblesRu[] = {L"Выкл", L"Облачка", L"Взлетающие буквы"};
     static_assert(sizeof(bubblesEn) / sizeof(bubblesEn[0]) == CAT_BUBBLES_FLOAT + 1, "a name for every mode");
-    HMENU bubbleMenu = CreatePopupMenu();
-    for (int i = 0; i <= CAT_BUBBLES_FLOAT; ++i) {
-        AppendMenuW(bubbleMenu, MF_STRING | (i == g.bubbleMode ? MF_CHECKED : MF_UNCHECKED), kCmdBubbleBase + i,
-                    Text(bubblesEn[i], bubblesRu[i]));
-    }
-    static const wchar_t *const sizesEn[] = {L"Small letters", L"Medium letters", L"Large letters", L"Huge letters"};
-    static const wchar_t *const sizesRu[] = {L"Мелкие буквы", L"Средние буквы", L"Крупные буквы", L"Огромные буквы"};
-    AppendMenuW(bubbleMenu, MF_SEPARATOR, 0, nullptr);
-    for (int i = 1; i <= 4; ++i) {
-        AppendMenuW(bubbleMenu, MF_STRING | (i == g.letterSize ? MF_CHECKED : MF_UNCHECKED), kCmdLetterBase + i,
-                    Text(sizesEn[i - 1], sizesRu[i - 1]));
-    }
+    static const wchar_t *const sizesEn[] = {L"Small", L"Medium", L"Large", L"Huge"};
+    static const wchar_t *const sizesRu[] = {L"Мелкие", L"Средние", L"Крупные", L"Огромные"};
     static const wchar_t *const figuresEn[] = {L"Classic", L"Chubby", L"Kitten", L"Slender",
                                                L"Fluffy", L"Upright", L"Sitting", L"Big-eyed"};
     static const wchar_t *const figuresRu[] = {L"Классический", L"Пухляш", L"Котёнок", L"Изящный",
                                                L"Пушистый", L"Как человек", L"Сидящий", L"Глазастик"};
     static_assert(sizeof(figuresEn) / sizeof(figuresEn[0]) == CAT_BODY_COUNT, "a name for every figure");
-    HMENU figureMenu = CreatePopupMenu();
-    for (int i = 0; i < CAT_BODY_COUNT; ++i) {
-        AppendMenuW(figureMenu, MF_STRING | (i == g.figure ? MF_CHECKED : MF_UNCHECKED), kCmdFigureBase + i,
-                    Text(figuresEn[i], figuresRu[i]));
-    }
-    AppendMenuW(bubbleMenu, MF_SEPARATOR, 0, nullptr);
-    AppendMenuW(bubbleMenu, MF_STRING | (g.keyIcons ? MF_CHECKED : MF_UNCHECKED), kCmdKeyIcons,
-                Text(L"Icons instead of words", L"Значки вместо слов"));
-    HMENU outlineMenu = CreatePopupMenu();
-    for (int i = 0; i < CAT_OUTLINE_COUNT; ++i) {
-        AppendMenuW(outlineMenu, MF_STRING | (i == g.outline ? MF_CHECKED : MF_UNCHECKED), kCmdOutlineBase + i,
-                    Text(outlinesEn[i], outlinesRu[i]));
-    }
-    HMENU colorsMenu = CreatePopupMenu();
-    for (int part = 0; part < CAT_PART_COUNT; ++part) {
-        const ColorPart &cp = kColorParts[part];
-        HMENU partMenu = CreatePopupMenu();
-        for (int i = 0; i < cp.count; ++i) {
-            AppendMenuW(partMenu, MF_STRING | (i == g.colors[part] ? MF_CHECKED : MF_UNCHECKED),
-                        kCmdColorBase + part * 20 + i, Text(cp.optionsEn[i], cp.optionsRu[i]));
-        }
-        AppendMenuW(colorsMenu, MF_POPUP, reinterpret_cast<UINT_PTR>(partMenu), Text(cp.en, cp.ru));
-    }
-    HMENU keyboardMenu = CreatePopupMenu();
-    AppendMenuW(keyboardMenu, MF_STRING | (g.fullKeyboard ? MF_UNCHECKED : MF_CHECKED), kCmdKeyboardSimple,
-                Text(L"Simple", L"Упрощённая"));
-    AppendMenuW(keyboardMenu, MF_STRING | (g.fullKeyboard ? MF_CHECKED : MF_UNCHECKED), kCmdKeyboardFull,
-                Text(L"Full", L"Полная"));
+    const wchar_t *show = Text(L"Show", L"Показывать");
+
     HMENU menu = CreatePopupMenu();
-    AppendMenuW(menu, MF_STRING, kCmdStatistics, Text(L"Cat diary…", L"Дневник котика…"));
-    AppendMenuW(menu, MF_STRING, kCmdRandomCat, Text(L"Random cat", L"Случайный котик"));
-    AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-    AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(sizeMenu), Text(L"Size", L"Размер"));
-    AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(styleMenu), Text(L"Style", L"Стиль"));
-    AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(figureMenu), Text(L"Figure", L"Фигура"));
-    AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(outlineMenu), Text(L"Outline", L"Контур"));
-    AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(coatMenu), Text(L"Coat", L"Окрас"));
-    AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(colorsMenu), Text(L"Colours", L"Цвета"));
-    AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(keyboardMenu), Text(L"Keyboard", L"Клавиатура"));
-    AppendMenuW(menu, MF_STRING | (g.desk ? MF_CHECKED : MF_UNCHECKED), kCmdDesk, Text(L"Show desk", L"Показывать стол"));
-    AppendMenuW(menu, MF_STRING | (g.pad ? MF_CHECKED : MF_UNCHECKED), kCmdPad,
-                Text(L"Show mouse pad", L"Показывать коврик"));
-    AppendMenuW(menu, MF_STRING, kCmdTuning, Text(L"Fine tuning\u2026", L"Тонкие настройки\u2026"));
-    AppendMenuW(menu, MF_STRING | (g.leftHanded ? MF_CHECKED : MF_UNCHECKED), kCmdLeftHanded,
-                Text(L"Left-handed", L"Левша"));
-    AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(bubbleMenu), Text(L"Key names", L"Названия клавиш"));
-    AppendMenuW(menu, MF_STRING | (g.topmost ? MF_CHECKED : MF_UNCHECKED), kCmdTopmost,
-                Text(L"Always on top", L"Поверх всех окон"));
-    AppendMenuW(menu, MF_STRING, kCmdCorner, Text(L"Move to corner", L"Вернуть в угол"));
-    AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-    AppendMenuW(menu, MF_STRING, kCmdQuit, Text(L"Quit", L"Выйти"));
+    AddItem(menu, kCmdStatistics, Text(L"Cat diary\u2026", L"Дневник котика\u2026"));
+    AddItem(menu, kCmdRandomCat, Text(L"Random cat", L"Случайный котик"));
+    AddSeparator(menu);
+
+    HMENU catMenu = AddSubmenu(menu, Text(L"Cat", L"Котик"));
+    AddChoices(AddSubmenu(catMenu, Text(L"Figure", L"Фигура")), figuresEn, figuresRu, CAT_BODY_COUNT, g.figure,
+               kCmdFigureBase);
+    AddChoices(AddSubmenu(catMenu, Text(L"Coat", L"Окрас")), coatsEn, coatsRu, CAT_COAT_COUNT, g.coat, kCmdCoatBase);
+    AddColors(AddSubmenu(catMenu, Text(L"Eyes", L"Глаза")), CAT_PART_EYES);
+    AddColors(AddSubmenu(catMenu, Text(L"Whiskers", L"Усы")), CAT_PART_WHISKERS);
+    AddSeparator(catMenu);
+    AddItem(catMenu, kCmdLeftHanded, Text(L"Left-handed", L"Левша"), g.leftHanded);
+
+    HMENU placeMenu = AddSubmenu(menu, Text(L"Workplace", L"Рабочее место"));
+    HMENU deskMenu = AddSubmenu(placeMenu, Text(L"Desk", L"Стол"));
+    AddItem(deskMenu, kCmdDesk, show, g.desk);
+    AddItem(deskMenu, kCmdDeskLength, Text(L"Length\u2026", L"Длина\u2026"));
+    AddSeparator(deskMenu);
+    AddColors(deskMenu, CAT_PART_DESK);
+    HMENU keyboardMenu = AddSubmenu(placeMenu, Text(L"Keyboard", L"Клавиатура"));
+    AddItem(keyboardMenu, kCmdKeyboardSimple, Text(L"Simple", L"Упрощённая"), !g.fullKeyboard);
+    AddItem(keyboardMenu, kCmdKeyboardFull, Text(L"Full", L"Полная"), g.fullKeyboard);
+    AddSeparator(keyboardMenu);
+    AddColors(keyboardMenu, CAT_PART_KEYBOARD);
+    AddColors(AddSubmenu(placeMenu, Text(L"Mouse", L"Мышка")), CAT_PART_MOUSE);
+    HMENU padMenu = AddSubmenu(placeMenu, Text(L"Mouse pad", L"Коврик"));
+    AddItem(padMenu, kCmdPad, show, g.pad);
+    AddSeparator(padMenu);
+    AddColors(padMenu, CAT_PART_PAD);
+
+    HMENU bubbleMenu = AddSubmenu(menu, Text(L"Key names", L"Названия клавиш"));
+    AddChoices(bubbleMenu, bubblesEn, bubblesRu, CAT_BUBBLES_FLOAT + 1, g.bubbleMode, kCmdBubbleBase);
+    AddSeparator(bubbleMenu);
+    AddChoices(AddSubmenu(bubbleMenu, Text(L"Letter size", L"Размер букв")), sizesEn, sizesRu, 4, g.letterSize - 1,
+               kCmdLetterBase + 1);
+    AddColors(AddSubmenu(bubbleMenu, Text(L"Letter colour", L"Цвет букв")), CAT_PART_LETTERS);
+    AddItem(bubbleMenu, kCmdKeyIcons, Text(L"Icons instead of words", L"Значки вместо слов"), g.keyIcons);
+
+    HMENU styleMenu = AddSubmenu(menu, Text(L"Drawing style", L"Стиль рисунка"));
+    AddChoices(styleMenu, stylesEn, stylesRu, CAT_STYLE_COUNT, g.style, kCmdStyleBase);
+    AddSeparator(styleMenu);
+    AddChoices(AddSubmenu(styleMenu, Text(L"Outline", L"Контур")), outlinesEn, outlinesRu, CAT_OUTLINE_COUNT,
+               g.outline, kCmdOutlineBase);
+
+    HMENU windowMenu = AddSubmenu(menu, Text(L"Window", L"Окно"));
+    HMENU sizeMenu = AddSubmenu(windowMenu, Text(L"Size", L"Размер"));
+    for (int s : kScales) {
+        wchar_t label[16];
+        swprintf(label, 16, L"%d×", s);
+        AddItem(sizeMenu, kCmdScaleBase + s, label, s == g.scale);
+    }
+    AddItem(windowMenu, kCmdTopmost, Text(L"Always on top", L"Поверх всех окон"), g.topmost);
+    AddItem(windowMenu, kCmdCorner, Text(L"Move to corner", L"Вернуть в угол"));
+
+    AddItem(menu, kCmdTuning, Text(L"Fine tuning\u2026", L"Тонкие настройки\u2026"));
+    AddSeparator(menu);
+    AddItem(menu, kCmdQuit, Text(L"Quit", L"Выйти"));
 
     POINT pt{};
     GetCursorPos(&pt);

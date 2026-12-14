@@ -35,15 +35,25 @@ enum Strings {
     /// In the order of CAT_BUBBLES_*.
     static let bubbleModes = [pick("Off", "Выкл"), pick("Clouds", "Облачка"), pick("Flying Letters", "Взлетающие буквы")]
     static let keyIcons = pick("Icons Instead of Words", "Значки вместо слов")
-    /// Letter sizes 1, 2, 3.
-    static let letterSizes = [pick("Small Letters", "Мелкие буквы"), pick("Medium Letters", "Средние буквы"),
-                              pick("Large Letters", "Крупные буквы"), pick("Huge Letters", "Огромные буквы")]
-    static let style = pick("Style", "Стиль")
+    /// Letter sizes 1, 2, 3, 4.
+    static let letterSize = pick("Letter Size", "Размер букв")
+    static let letterSizes = [pick("Small", "Мелкие"), pick("Medium", "Средние"),
+                              pick("Large", "Крупные"), pick("Huge", "Огромные")]
+    static let letterColor = pick("Letter Colour", "Цвет букв")
+    static let style = pick("Drawing Style", "Стиль рисунка")
     /// In the order of CAT_STYLE_*.
     static let styles = [pick("Pixel", "Пиксельный"), pick("Cartoon", "Мультяшный"),
                          pick("Pencil Sketch", "Карандаш"), pick("Neon", "Неон")]
-    static let desk = pick("Show Desk", "Показывать стол")
-    static let pad = pick("Show Mouse Pad", "Показывать коврик")
+    static let cat = pick("Cat", "Котик")
+    static let workplace = pick("Workplace", "Рабочее место")
+    static let window = pick("Window", "Окно")
+    static let show = pick("Show", "Показывать")
+    static let desk = pick("Desk", "Стол")
+    static let deskLengthItem = pick("Length…", "Длина…")
+    static let mouse = pick("Mouse", "Мышка")
+    static let pad = pick("Mouse Pad", "Коврик")
+    static let eyes = pick("Eyes", "Глаза")
+    static let whiskers = pick("Whiskers", "Усы")
     static let tuning = pick("Fine Tuning", "Тонкие настройки")
     static let tuningItem = pick("Fine Tuning…", "Тонкие настройки…")
     static let tuningHint = pick("Any numbers within the ranges, fractions too.",
@@ -87,26 +97,23 @@ enum Strings {
         pick("Tuxedo", "Смокинг"), pick("White", "Белый"), pick("Siamese", "Сиамский"),
         pick("Vantablack", "Ванта-чёрный"), pick("Calico", "Трёхцветный"),
     ]
-    static let colors = pick("Colours", "Цвета")
-    /// Parts in the order of CAT_PART_*, with their choices in the core's order.
-    static let colorParts: [(title: String, options: [String])] = [
-        (pick("Eyes", "Глаза"), [pick("Coat's", "По окрасу"), pick("Dark", "Тёмные"), pick("Yellow", "Жёлтые"),
-                                 pick("Green", "Зелёные"), pick("Blue", "Голубые"), pick("Amber", "Янтарные"),
-                                 pick("Odd", "Разные")]),
-        (pick("Whiskers", "Усы"), [pick("Coat's", "По окрасу"), pick("Dark", "Тёмные"), pick("White", "Белые"),
-                                   pick("Silver", "Серебристые"), pick("Gold", "Золотые"), pick("None", "Без усов")]),
-        (pick("Desk", "Стол"), [pick("Wood", "Дерево"), pick("Dark Wood", "Тёмное дерево"), pick("White", "Белый"),
-                                pick("Grey", "Серый"), pick("Pink", "Розовый"), pick("Mint", "Мятный")]),
-        (pick("Keyboard", "Клавиатура"), [pick("Slate", "Графитовая"), pick("White", "Белая"), pick("Black", "Чёрная"),
-                                          pick("Pink", "Розовая"), pick("Mint", "Мятная"), pick("Retro", "Ретро")]),
-        (pick("Mouse", "Мышка"), [pick("Slate", "Графитовая"), pick("White", "Белая"), pick("Black", "Чёрная"),
-                                  pick("Pink", "Розовая"), pick("Mint", "Мятная"), pick("Red", "Красная")]),
-        (pick("Mouse Pad", "Коврик"), [pick("Blue", "Синий"), pick("Red", "Красный"), pick("Green", "Зелёный"),
-                                       pick("Purple", "Фиолетовый"), pick("Black", "Чёрный"), pick("Pink", "Розовый")]),
-        (pick("Letters", "Буквы"), [pick("Automatic", "Авто"), pick("Black", "Чёрные"), pick("White", "Белые"),
-                                    pick("Yellow", "Жёлтые"), pick("Pink", "Розовые"), pick("Blue", "Голубые"),
-                                    pick("Green", "Зелёные"), pick("Coat's", "Под окрас"),
-                                    pick("Custom…", "Свой цвет…")]),
+    /// Colours of the parts in the order of CAT_PART_*, choices in the core's order.
+    static let colors: [[String]] = [
+        /* eyes */ [pick("Coat's", "По окрасу"), pick("Dark", "Тёмные"), pick("Yellow", "Жёлтые"),
+                    pick("Green", "Зелёные"), pick("Blue", "Голубые"), pick("Amber", "Янтарные"), pick("Odd", "Разные")],
+        /* whiskers */ [pick("Coat's", "По окрасу"), pick("Dark", "Тёмные"), pick("White", "Белые"),
+                        pick("Silver", "Серебристые"), pick("Gold", "Золотые"), pick("None", "Без усов")],
+        /* desk */ [pick("Wood", "Дерево"), pick("Dark Wood", "Тёмное дерево"), pick("White", "Белый"),
+                    pick("Grey", "Серый"), pick("Pink", "Розовый"), pick("Mint", "Мятный")],
+        /* keyboard */ [pick("Slate", "Графитовая"), pick("White", "Белая"), pick("Black", "Чёрная"),
+                        pick("Pink", "Розовая"), pick("Mint", "Мятная"), pick("Retro", "Ретро")],
+        /* mouse */ [pick("Slate", "Графитовая"), pick("White", "Белая"), pick("Black", "Чёрная"),
+                     pick("Pink", "Розовая"), pick("Mint", "Мятная"), pick("Red", "Красная")],
+        /* pad */ [pick("Blue", "Синий"), pick("Red", "Красный"), pick("Green", "Зелёный"),
+                   pick("Purple", "Фиолетовый"), pick("Black", "Чёрный"), pick("Pink", "Розовый")],
+        /* letters */ [pick("Automatic", "Авто"), pick("Black", "Чёрные"), pick("White", "Белые"),
+                       pick("Yellow", "Жёлтые"), pick("Pink", "Розовые"), pick("Blue", "Голубые"),
+                       pick("Green", "Зелёные"), pick("Coat's", "Под окрас"), pick("Custom…", "Свой цвет…")],
     ]
     static let keyboard = pick("Keyboard", "Клавиатура")
     static let keyboardSimple = pick("Simple", "Упрощённая")
