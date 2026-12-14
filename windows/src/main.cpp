@@ -63,6 +63,8 @@ enum Command : UINT {
     kCmdPad = 243,
     kCmdDeskLength = 244, // fine tuning, starting at the desk's length
     kCmdRestBase = 246, // + CAT_REST_*
+    kCmdViewAbove = 248,
+    kCmdViewPerspective = 249,
     kCmdTuning = 250,
     kCmdStatistics = 251,
     kCmdStyleBase = 210, // + CAT_STYLE_*
@@ -136,6 +138,7 @@ struct App {
     bool pad = true;
     int deskLength = 100; // percent
     int rest = CAT_REST_KEYS;
+    bool perspective = false;
     int mouseHoldMs = 1500;
     int sleepAfterS = 30; // 0 = never
     int style = CAT_STYLE_PIXEL;
@@ -489,6 +492,7 @@ void ApplyCatSettings() {
     cat_set_desk(g.cat, g.desk ? 1 : 0);
     cat_set_desk_length(g.cat, g.deskLength);
     cat_set_pad(g.cat, g.pad ? 1 : 0);
+    cat_set_perspective(g.cat, g.perspective ? 1 : 0);
     cat_set_rest(g.cat, g.rest);
     cat_set_mouse_hold(g.cat, g.mouseHoldMs / 1000.0);
     cat_set_sleep_after(g.cat, static_cast<double>(g.sleepAfterS));
@@ -664,6 +668,7 @@ void HandleCommand(UINT command) {
         g.outline = pick(CAT_OUTLINE_COUNT);
         for (int part = 0; part < CAT_PART_COUNT; ++part) g.colors[part] = pick(cat_color_count(part));
         g.fullKeyboard = pick(2) == 1;
+        g.perspective = pick(2) == 1;
         g.desk = pick(4) != 0;
         g.pad = pick(4) != 0;
         g.bubbleMode = pick(2) ? CAT_BUBBLES_FLOAT : CAT_BUBBLES_CLOUDS;
@@ -677,6 +682,7 @@ void HandleCommand(UINT command) {
         for (int part = 0; part < CAT_PART_COUNT; ++part)
             WriteSetting(ColorSettingName(part), static_cast<DWORD>(g.colors[part]));
         WriteSetting(L"FullKeyboard", g.fullKeyboard ? 1 : 0);
+        WriteSetting(L"Perspective", g.perspective ? 1 : 0);
         WriteSetting(L"Desk", g.desk ? 1 : 0);
         WriteSetting(L"Pad", g.pad ? 1 : 0);
         WriteSetting(L"BubbleMode", static_cast<DWORD>(g.bubbleMode));
@@ -693,6 +699,11 @@ void HandleCommand(UINT command) {
         g.rest = static_cast<int>(command - kCmdRestBase);
         ApplyCatSettings();
         WriteSetting(L"Rest", static_cast<DWORD>(g.rest));
+        Render();
+    } else if (command == kCmdViewAbove || command == kCmdViewPerspective) {
+        g.perspective = command == kCmdViewPerspective;
+        ApplyCatSettings();
+        WriteSetting(L"Perspective", g.perspective ? 1 : 0);
         Render();
     } else if (command == kCmdPad) {
         g.pad = !g.pad;
@@ -792,6 +803,9 @@ void ShowMenu() {
     AddItem(catMenu, kCmdLeftHanded, Text(L"Left-handed", L"Левша"), g.leftHanded);
 
     HMENU placeMenu = AddSubmenu(menu, Text(L"Workplace", L"Рабочее место"));
+    HMENU viewMenu = AddSubmenu(placeMenu, Text(L"View", L"Вид"));
+    AddItem(viewMenu, kCmdViewAbove, Text(L"From above", L"Сверху"), !g.perspective);
+    AddItem(viewMenu, kCmdViewPerspective, Text(L"In perspective", L"В перспективе"), g.perspective);
     HMENU deskMenu = AddSubmenu(placeMenu, Text(L"Desk", L"Стол"));
     AddItem(deskMenu, kCmdDesk, show, g.desk);
     AddItem(deskMenu, kCmdDeskLength, Text(L"Length\u2026", L"Длина\u2026"));
@@ -965,6 +979,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
     g.keyIcons = ReadSetting(L"KeyIcons", 0) != 0;
     g.desk = ReadSetting(L"Desk", 1) != 0;
     g.pad = ReadSetting(L"Pad", 1) != 0;
+    g.perspective = ReadSetting(L"Perspective", 0) != 0;
     g.rest = ReadSetting(L"Rest", CAT_REST_KEYS) == CAT_REST_MOUSE ? CAT_REST_MOUSE : CAT_REST_KEYS;
     g.deskLength = std::clamp(static_cast<int>(ReadSetting(L"DeskLength", 100)), kDeskLengthMin, kDeskLengthMax);
     g.mouseHoldMs = std::clamp(static_cast<int>(ReadSetting(L"MouseHoldMs", 1500)), 100, 60000);

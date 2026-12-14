@@ -108,25 +108,26 @@ typedef struct {
     int big_eyes;                 /* pixel style: big round eyes in the small face */
     int minimal;                  /* minimal face: no white muzzle, no blush */
     float arm_len;                /* length of the upper arm and of the forearm */
+    int drop;                     /* how much lower the cat is when the desk is seen at an angle */
 } BodyType;
 
 static const BodyType BODIES[CAT_BODY_COUNT] = {
     /* classic */
-    {17.0f, 15.0f, 11.6f, {25.0f, 13.0f, 28.0f, 1.5f, 37.0f, 8.0f}, {27.8f, 10.5f, 28.8f, 4.5f, 33.5f, 8.2f}, 38.0f, 14.0f, 12.0f, {33.5f, 6.5f, 5.5f}, 0.0f, 10.5f, 30.5f, {{50.0f, 35.0f}, {57.0f, 31.0f}, {61.5f, 24.5f}, {61.0f, 18.0f}}, 2.3f, 1.0f, 0, 0, 0, 0, 0, 60.0f, 12.0f, 7.0f, 7.5f, 2.6f, 3.2f, 1.0f, 0, 0, 7.5f},
+    {17.0f, 15.0f, 11.6f, {25.0f, 13.0f, 28.0f, 1.5f, 37.0f, 8.0f}, {27.8f, 10.5f, 28.8f, 4.5f, 33.5f, 8.2f}, 38.0f, 14.0f, 12.0f, {33.5f, 6.5f, 5.5f}, 0.0f, 10.5f, 30.5f, {{50.0f, 35.0f}, {57.0f, 31.0f}, {61.5f, 24.5f}, {61.0f, 18.0f}}, 2.3f, 1.0f, 0, 0, 0, 0, 0, 60.0f, 12.0f, 7.0f, 7.5f, 2.6f, 3.2f, 1.0f, 0, 0, 7.5f, 3},
     /* chubby */
-    {18.0f, 16.5f, 12.0f, {24.5f, 13.5f, 27.5f, 4.5f, 35.5f, 9.5f}, {26.6f, 11.6f, 27.8f, 7.0f, 32.6f, 9.7f}, 38.5f, 17.5f, 13.0f, {34.0f, 8.0f, 6.0f}, 0.0f, 12.5f, 31.0f, {{52.0f, 36.0f}, {60.0f, 32.0f}, {64.5f, 25.0f}, {63.5f, 18.5f}}, 2.9f, 1.0f, 0, 0, 0, 0, 1, 63.0f, 12.0f, 7.0f, 7.5f, 2.6f, 3.2f, 1.0f, 0, 0, 7.5f},
+    {18.0f, 16.5f, 12.0f, {24.5f, 13.5f, 27.5f, 4.5f, 35.5f, 9.5f}, {26.6f, 11.6f, 27.8f, 7.0f, 32.6f, 9.7f}, 38.5f, 17.5f, 13.0f, {34.0f, 8.0f, 6.0f}, 0.0f, 12.5f, 31.0f, {{52.0f, 36.0f}, {60.0f, 32.0f}, {64.5f, 25.0f}, {63.5f, 18.5f}}, 2.9f, 1.0f, 0, 0, 0, 0, 1, 63.0f, 12.0f, 7.0f, 7.5f, 2.6f, 3.2f, 1.0f, 0, 0, 7.5f, 3},
     /* kitten */
-    {19.0f, 15.5f, 13.0f, {24.0f, 15.0f, 25.5f, 1.0f, 35.5f, 8.5f}, {26.3f, 12.7f, 26.8f, 4.3f, 32.6f, 8.8f}, 40.5f, 11.0f, 10.0f, {37.0f, 5.0f, 4.5f}, 0.0f, 8.0f, 34.0f, {{47.0f, 39.0f}, {53.0f, 36.0f}, {56.5f, 30.0f}, {55.5f, 24.0f}}, 1.8f, 1.0f, 0, 0, 0, 0, 0, 58.0f, 10.0f, 7.0f, 7.5f, 2.6f, 3.2f, 1.0f, 0, 0, 7.0f},
+    {19.0f, 15.5f, 13.0f, {24.0f, 15.0f, 25.5f, 1.0f, 35.5f, 8.5f}, {26.3f, 12.7f, 26.8f, 4.3f, 32.6f, 8.8f}, 40.5f, 11.0f, 10.0f, {37.0f, 5.0f, 4.5f}, 0.0f, 8.0f, 34.0f, {{47.0f, 39.0f}, {53.0f, 36.0f}, {56.5f, 30.0f}, {55.5f, 24.0f}}, 1.8f, 1.0f, 0, 0, 0, 0, 0, 58.0f, 10.0f, 7.0f, 7.5f, 2.6f, 3.2f, 1.0f, 0, 0, 7.0f, 2},
     /* slender */
-    {16.0f, 12.0f, 10.5f, {28.5f, 11.5f, 29.5f, -3.0f, 37.0f, 6.0f}, {30.0f, 9.2f, 30.4f, 0.6f, 34.8f, 6.3f}, 38.0f, 10.5f, 13.0f, {33.0f, 4.5f, 5.0f}, 0.0f, 8.0f, 30.0f, {{48.0f, 36.0f}, {55.0f, 33.0f}, {59.5f, 24.0f}, {57.5f, 13.0f}}, 1.9f, 0.84f, 1, 0, 0, 0, 0, 56.0f, 6.0f, 7.0f, 7.5f, 2.6f, 3.2f, 1.0f, 0, 0, 8.0f},
+    {16.0f, 12.0f, 10.5f, {28.5f, 11.5f, 29.5f, -3.0f, 37.0f, 6.0f}, {30.0f, 9.2f, 30.4f, 0.6f, 34.8f, 6.3f}, 38.0f, 10.5f, 13.0f, {33.0f, 4.5f, 5.0f}, 0.0f, 8.0f, 30.0f, {{48.0f, 36.0f}, {55.0f, 33.0f}, {59.5f, 24.0f}, {57.5f, 13.0f}}, 1.9f, 0.84f, 1, 0, 0, 0, 0, 56.0f, 6.0f, 7.0f, 7.5f, 2.6f, 3.2f, 1.0f, 0, 0, 8.0f, 3},
     /* fluffy */
-    {17.0f, 15.5f, 11.6f, {25.0f, 13.0f, 28.0f, 1.5f, 37.0f, 8.0f}, {27.8f, 10.5f, 28.8f, 4.5f, 33.5f, 8.2f}, 38.0f, 16.0f, 12.5f, {33.5f, 8.0f, 6.0f}, 0.0f, 11.0f, 30.5f, {{50.0f, 35.0f}, {57.0f, 31.0f}, {61.5f, 24.5f}, {61.0f, 18.0f}}, 3.3f, 1.0f, 0, 0, 0, 1, 0, 62.0f, 11.0f, 7.0f, 7.5f, 2.6f, 3.2f, 1.0f, 0, 0, 7.5f},
+    {17.0f, 15.5f, 11.6f, {25.0f, 13.0f, 28.0f, 1.5f, 37.0f, 8.0f}, {27.8f, 10.5f, 28.8f, 4.5f, 33.5f, 8.2f}, 38.0f, 16.0f, 12.5f, {33.5f, 8.0f, 6.0f}, 0.0f, 11.0f, 30.5f, {{50.0f, 35.0f}, {57.0f, 31.0f}, {61.5f, 24.5f}, {61.0f, 18.0f}}, 3.3f, 1.0f, 0, 0, 0, 1, 0, 62.0f, 11.0f, 7.0f, 7.5f, 2.6f, 3.2f, 1.0f, 0, 0, 7.5f, 3},
     /* upright: sits on its bottom like a person, arms forward */
-    {10.0f, 9.5f, 8.0f, {32.0f, 7.0f, 33.5f, -0.5f, 38.0f, 3.5f}, {33.2f, 5.9f, 33.9f, 1.9f, 36.6f, 4.1f}, 30.0f, 8.0f, 12.5f, {23.0f, 3.8f, 4.5f}, 5.2f, 5.5f, 20.0f, {{46.0f, 41.0f}, {53.0f, 40.0f}, {57.0f, 34.0f}, {55.5f, 28.0f}}, 2.0f, 0.6f, 0, 1, 1, 0, 0, 51.0f, -2.0f, 5.5f, 7.5f, 2.1f, 2.7f, 1.0f, 0, 0, 12.5f},
+    {10.0f, 9.5f, 8.0f, {32.0f, 7.0f, 33.5f, -0.5f, 38.0f, 3.5f}, {33.2f, 5.9f, 33.9f, 1.9f, 36.6f, 4.1f}, 30.0f, 8.0f, 12.5f, {23.0f, 3.8f, 4.5f}, 5.2f, 5.5f, 20.0f, {{46.0f, 41.0f}, {53.0f, 40.0f}, {57.0f, 34.0f}, {55.5f, 28.0f}}, 2.0f, 0.6f, 0, 1, 1, 0, 0, 51.0f, -2.0f, 5.5f, 7.5f, 2.1f, 2.7f, 1.0f, 0, 0, 12.5f, 2},
     /* natural: a cat sitting on its haunches at the back of the desk, front paws reaching the keyboard */
-    {9.0f, 10.5f, 8.5f, {30.5f, 5.5f, 32.0f, -2.5f, 37.5f, 1.5f}, {31.8f, 4.1f, 32.4f, -0.2f, 36.1f, 2.0f}, 23.0f, 7.0f, 9.0f, {21.0f, 4.0f, 5.0f}, 6.8f, 5.4f, 19.0f, {{47.0f, 35.0f}, {53.0f, 36.0f}, {57.5f, 33.0f}, {58.0f, 27.0f}}, 2.0f, 0.7f, 0, 1, 1, 0, 0, 51.0f, -4.0f, 6.5f, 7.5f, 2.0f, 2.6f, 1.0f, 0, 0, 12.5f},
+    {9.0f, 10.5f, 8.5f, {30.5f, 5.5f, 32.0f, -2.5f, 37.5f, 1.5f}, {31.8f, 4.1f, 32.4f, -0.2f, 36.1f, 2.0f}, 23.0f, 7.0f, 9.0f, {21.0f, 4.0f, 5.0f}, 6.8f, 5.4f, 19.0f, {{47.0f, 35.0f}, {53.0f, 36.0f}, {57.5f, 33.0f}, {58.0f, 27.0f}}, 2.0f, 0.7f, 0, 1, 1, 0, 0, 51.0f, -4.0f, 6.5f, 7.5f, 2.0f, 2.6f, 1.0f, 0, 0, 12.5f, 5},
     /* round: a whole round cat with big round eyes and a minimal face */
-    {12.0f, 11.0f, 9.5f, {31.0f, 7.0f, 32.5f, -1.0f, 38.0f, 3.5f}, {32.2f, 5.7f, 32.9f, 1.4f, 36.6f, 3.9f}, 28.0f, 10.5f, 11.5f, {0.0f, 0.0f, 0.0f}, 7.0f, 8.0f, 23.0f, {{47.0f, 38.0f}, {55.0f, 37.0f}, {60.0f, 32.0f}, {62.0f, 25.0f}}, 1.9f, 0.75f, 0, 1, 1, 0, 0, 53.0f, -2.0f, 5.5f, 7.0f, 2.3f, 2.9f, 1.6f, 1, 1, 11.0f},
+    {12.0f, 11.0f, 9.5f, {31.0f, 7.0f, 32.5f, -1.0f, 38.0f, 3.5f}, {32.2f, 5.7f, 32.9f, 1.4f, 36.6f, 3.9f}, 28.0f, 10.5f, 11.5f, {0.0f, 0.0f, 0.0f}, 7.0f, 8.0f, 23.0f, {{47.0f, 38.0f}, {55.0f, 37.0f}, {60.0f, 32.0f}, {62.0f, 25.0f}}, 1.9f, 0.75f, 0, 1, 1, 0, 0, 53.0f, -2.0f, 5.5f, 7.0f, 2.3f, 2.9f, 1.6f, 1, 1, 11.0f, 3},
 };
 
 /* The figure being drawn (set by the renderers). */
@@ -294,7 +295,7 @@ static int simple_count, full_count;
 /* Where things stand on the desk for a handedness and keyboard choice. */
 typedef struct {
     int full;
-    int cat_ox;               /* shift of the cat from cat coordinates */
+    int cat_ox, cat_oy;       /* shift of the cat from cat coordinates */
     Rect keyboard, pad;       /* outlines */
     int desk_x0, desk_x1;
     int keys_x0, keys_w;      /* key area */
@@ -302,6 +303,7 @@ typedef struct {
     float shoulder_y;
     int mouse_paw;            /* which paw takes the mouse */
     int rest;                 /* CAT_REST_* */
+    int perspective;          /* the desk is seen at an angle */
 } Layout;
 
 typedef struct {
@@ -353,6 +355,7 @@ typedef struct {
     int desk_length;              /* percent of the usual one */
     int no_pad;                   /* the mouse pad is hidden */
     int rest;                     /* CAT_REST_* */
+    int perspective;              /* the desk is seen at an angle; paws and mouse are placed accordingly */
     int lean;                     /* the cat leans sideways towards a far paw, pixels */
     uint32_t odd_iris[2];         /* colours of odd eyes */
     uint32_t custom_letter;       /* the custom letter colour */
@@ -404,6 +407,7 @@ struct CatState {
     int figure;
     int no_desk, no_pad, desk_length;
     int rest;
+    int perspective;
     double mouse_hold, sleep_after; /* seconds; sleep_after 0 = never */
     float lean;
     uint32_t odd_iris[2];
@@ -1205,6 +1209,29 @@ static void set_picture_width(int no_desk, int desk_length) {
     picture_extra = no_desk || extra < 0 ? 0 : extra;
 }
 
+/*
+ * The desk is laid out as seen from above. The perspective view tilts it: the
+ * layout's rows from PLANE_Y0 to PLANE_Y1 end up between PLANE_FAR and
+ * PLANE_NEAR, and the far edge is shorter than the near one.
+ */
+#define PLANE_Y0 34.0f
+#define PLANE_Y1 51.5f
+#define PLANE_FAR 40.5f
+#define PLANE_NEAR 51.5f
+#define PLANE_FAR_SCALE 0.84f
+
+static void plane_to_screen(float X, float Y, float *x, float *y) {
+    float t = (Y - PLANE_Y0) / (PLANE_Y1 - PLANE_Y0), s = PLANE_FAR_SCALE + (1.0f - PLANE_FAR_SCALE) * t;
+    *x = SCENE_W * 0.5f + (X - SCENE_W * 0.5f) * s;
+    *y = PLANE_FAR + (PLANE_NEAR - PLANE_FAR) * t;
+}
+
+static void screen_to_plane(float x, float y, float *X, float *Y) {
+    float t = (y - PLANE_FAR) / (PLANE_NEAR - PLANE_FAR), s = PLANE_FAR_SCALE + (1.0f - PLANE_FAR_SCALE) * t;
+    *X = SCENE_W * 0.5f + (x - SCENE_W * 0.5f) / s;
+    *Y = PLANE_Y0 + (PLANE_Y1 - PLANE_Y0) * t;
+}
+
 static const Key *layout_key(const Layout *L, int slot) {
     return L->full ? &full_keys[slot] : &simple_keys[slot];
 }
@@ -1238,10 +1265,12 @@ static void mouse_home(const Layout *L, float *x, float *travel) {
     *travel = (float)(L->pad.x1 - L->pad.x0 - 12);
 }
 
-static Layout make_layout(int left_handed, int full, int figure, int desk_length, int rest) {
+static Layout make_layout(int left_handed, int full, int figure, int desk_length, int rest,
+                          int perspective) {
     Layout L;
     float a, b, unused;
     L.full = full;
+    L.perspective = perspective;
     L.keyboard.y0 = L.pad.y0 = DEVICE_Y0;
     L.keyboard.y1 = L.pad.y1 = DEVICE_Y1;
     /* Right-handed: the keyboard is in front of the cat, the mouse pad right
@@ -1281,7 +1310,8 @@ static Layout make_layout(int left_handed, int full, int figure, int desk_length
     L.cat_ox = (int)floorf((a + b + 1.0f) * 0.5f + 0.5f) - CAT_CENTER_X;
     L.shoulder_x[PAW_RIGHT] = CAT_CENTER_X - BODIES[figure].shoulder_dx + L.cat_ox;
     L.shoulder_x[PAW_LEFT] = CAT_CENTER_X + BODIES[figure].shoulder_dx + L.cat_ox;
-    L.shoulder_y = BODIES[figure].shoulder_y;
+    L.cat_oy = perspective ? BODIES[figure].drop : 0;
+    L.shoulder_y = BODIES[figure].shoulder_y + L.cat_oy;
     return L;
 }
 
@@ -1343,6 +1373,80 @@ static void draw_mouse(Image *dst, Image *layer, const Layout *L, const Pose *p)
     wheel_lo = C_MOUSE_S;
     put(dst, mx, my + 3, p->wheel == 2 ? wheel_lo : wheel_hi);
     put(dst, mx, my + 4, p->wheel == 2 ? wheel_hi : wheel_lo);
+}
+
+/* ---- the same things in perspective (pixel style) */
+
+/* The screen column of a layout x on a screen row. */
+static int tilted_x(float X, int row) {
+    float x, y, unused, Y;
+    screen_to_plane(0.0f, row + 0.5f, &unused, &Y);
+    plane_to_screen(X, Y, &x, &y);
+    return (int)floorf(x + 0.5f);
+}
+
+/* Fill what lies between two layout columns (x1 excluded) on the given screen rows. */
+static void fill_tilted(Image *im, int x0, int x1, int row0, int row1, uint32_t c) {
+    int y;
+    for (y = row0; y <= row1; y++) fill_rect(im, tilted_x((float)x0, y), y, tilted_x((float)x1, y) - 1, y, c);
+}
+
+static void draw_tilted_desk(Image *dst, Image *layer, const Layout *L) {
+    int i, a, b, y, x0 = L->desk_x0, x1 = L->desk_x1;
+    clear(layer);
+    fill_tilted(layer, x0, x1 + 1, 41, 50, C_DESK);
+    fill_rect(layer, x0, 51, x1, 51, C_DESK_L);
+    fill_rect(layer, x0, 52, x1, 58, C_DESK_D);
+    erase(layer, x0, 58);
+    erase(layer, x1, 58);
+    composite(dst, layer, C_OUT);
+    for (i = 0; i < GRAIN_COUNT; i++)
+        if (desk_grain(L, i, &a, &b, &y)) fill_rect(dst, a, y, b, y, C_GRAIN);
+}
+
+/* Keys are one row high: there is a row between them on the simple keyboard,
+   on the full one rows take turns being lighter and darker. */
+static void draw_tilted_keyboard(Image *dst, Image *layer, const Layout *L, const uint32_t *lit) {
+    int i, n = L->full ? full_count : simple_count;
+    clear(layer);
+    fill_tilted(layer, L->keyboard.x0 + 1, L->keyboard.x1, 42, 48, C_CASE);
+    fill_tilted(layer, L->keyboard.x0 + 1, L->keyboard.x1, 49, 49, darker(C_CASE));
+    composite(dst, layer, C_OUT);
+    for (i = 0; i < n; i++) {
+        const Key *k = layout_key(L, i);
+        Rect r = key_rect(L, k);
+        int hot = (lit[i >> 5] >> (i & 31)) & 1;
+        int step = r.y0 - KEYS_Y0, y = 42 + (L->full ? step / 2 : step * 2 / 3);
+        int x0 = tilted_x((float)r.x0, y), x1 = tilted_x((float)r.x1 + 2.0f, y) - 2;
+        if (k->half == 2 && !hot) continue; /* up and down arrows share this pixel */
+        if (x1 < x0) x1 = x0;
+        fill_rect(dst, x0, y, x1, y, hot ? C_HOT : L->full && (y & 1) ? C_KEY_S : C_KEY);
+    }
+}
+
+static void draw_tilted_mouse(Image *dst, Image *layer, const Layout *L, const Pose *p) {
+    const int mx = p->mouse_x, y = p->mouse_y; /* the middle of its near edge */
+    const int rolling = p->wheel || (p->buttons & (1 << CAT_BUTTON_MIDDLE));
+    if (!p->no_pad) {
+        clear(layer);
+        fill_tilted(layer, L->pad.x0 + 1, L->pad.x1, 42, 49, C_PAD);
+        composite(dst, layer, C_OUT);
+        fill_tilted(dst, L->pad.x0 + 1, L->pad.x1, 42, 42, C_PAD_L);
+    }
+    /* A hump: its back is where the paw lies, its buttons slope towards us. */
+    clear(layer);
+    fill_rect(layer, mx - 1, y - 7, mx + 1, y - 7, C_MOUSE);
+    fill_rect(layer, mx - 2, y - 6, mx + 2, y - 6, C_MOUSE);
+    fill_rect(layer, mx - 3, y - 5, mx + 3, y - 1, C_MOUSE);
+    fill_rect(layer, mx - 3, y, mx + 3, y, C_MOUSE_S);
+    composite(dst, layer, C_OUT);
+    fill_rect(dst, mx - 1, y - 6, mx, y - 6, mix(C_MOUSE, 0xFFFFFFu, 0.35f));
+    fill_rect(dst, mx - 3, y - 4, mx + 3, y - 4, C_OUT);
+    fill_rect(dst, mx, y - 3, mx, y, C_OUT);
+    if (p->buttons & (1 << CAT_BUTTON_LEFT)) fill_rect(dst, mx + 1, y - 3, mx + 3, y - 1, C_HOT);
+    if (p->buttons & (1 << CAT_BUTTON_RIGHT)) fill_rect(dst, mx - 3, y - 3, mx - 1, y - 1, C_HOT);
+    put(dst, mx, y - 2, p->wheel == 2 ? C_MOUSE_S : rolling ? C_HOT : C_WHEEL);
+    put(dst, mx, y - 1, p->wheel == 2 ? C_HOT : C_MOUSE_S);
 }
 
 /* Where the elbow of an arm from the shoulder (sx, sy) to the paw (px, py) is:
@@ -1415,7 +1519,7 @@ static void use_colors(const Pose *p) {
     outline_mode = p->outline;
     body = &BODIES[p->figure];
     set_picture_width(p->no_desk, p->desk_length);
-    body_cut = p->no_desk && !body->sits ? DEVICE_Y1 - 1 : 0;
+    body_cut = p->no_desk && !body->sits ? DEVICE_Y1 - 1 - (p->perspective ? body->drop : 0) : 0;
 }
 
 /* ---------------------------------------------------------------- cartoon skin */
@@ -1441,6 +1545,7 @@ typedef struct {
     int mode;             /* CAT_STYLE_CARTOON, _SKETCH or _NEON */
     uint32_t neon;        /* glow colour of the part (neon style; 0 = no glow) */
     int exact;            /* draw colours as given (eyes) */
+    int tilted;           /* shapes lie on the desk seen in perspective */
     float ow;             /* outline width for the current outline style */
 } Smooth;
 
@@ -1463,6 +1568,45 @@ static void sm_noclip(Smooth *c) {
     c->clip[2] = c->clip[3] = 1e9f;
 }
 
+/* sm_raw for a shape given in the desk's own (layout) coordinates. */
+static void sm_raw_tilted(Smooth *c, SdfFn f, const float *k, float bx0, float by0, float bx1, float by1,
+                          float grow, uint32_t color, float opacity) {
+    const float pad = grow + 2.0f / c->s, e = 0.05f;
+    const int r = (int)(color >> 16) & 255, g = (int)(color >> 8) & 255, b = (int)color & 255;
+    float ax, ay, bx, by, cx, cy, dx, dy;
+    int x0, x1, y0, y1, x, y;
+    plane_to_screen(bx0 - pad, by0 - pad, &ax, &ay);
+    plane_to_screen(bx1 + pad, by0 - pad, &bx, &by);
+    plane_to_screen(bx0 - pad, by1 + pad, &cx, &cy);
+    plane_to_screen(bx1 + pad, by1 + pad, &dx, &dy);
+    x0 = (int)floorf((fminf(ax, cx) + c->ox) * c->s) - 1;
+    x1 = (int)ceilf((fmaxf(bx, dx) + c->ox) * c->s) + 1;
+    y0 = (int)floorf((ay + c->oy) * c->s) - 1;
+    y1 = (int)ceilf((dy + c->oy) * c->s) + 1;
+    if (x0 < 0) x0 = 0;
+    if (y0 < 0) y0 = 0;
+    if (x1 > c->w - 1) x1 = c->w - 1;
+    if (y1 > c->h - 1) y1 = c->h - 1;
+    for (y = y0; y <= y1; y++)
+        for (x = x0; x <= x1; x++) {
+            float sx = (x + 0.5f) / c->s - c->ox, sy = (y + 0.5f) / c->s - c->oy, X, Y, X2, Y2, d, gx, gy, cov;
+            screen_to_plane(sx, sy, &X, &Y);
+            if (X + c->ox < c->clip[0] || X + c->ox > c->clip[2] || Y + c->oy < c->clip[1] || Y + c->oy > c->clip[3])
+                continue;
+            d = f(k, X, Y);
+            if (d - grow > pad) continue;
+            /* how fast the distance grows on screen, for even anti-aliasing */
+            screen_to_plane(sx + e, sy, &X2, &Y2);
+            gx = (f(k, X2, Y2) - d) / e;
+            screen_to_plane(sx, sy + e, &X2, &Y2);
+            gy = (f(k, X2, Y2) - d) / e;
+            cov = 0.5f - (d - grow) / fmaxf(sqrtf(gx * gx + gy * gy), 0.5f) * c->s;
+            if (cov <= 0.0f) continue;
+            if (cov > 1.0f) cov = 1.0f;
+            blend(c->px + ((size_t)y * c->w + x) * 4, r, g, b, (int)(cov * c->alpha * opacity * 255.0f + 0.5f));
+        }
+}
+
 /* Blend colour over every pixel of the box (local picture pixels) by coverage. */
 static void sm_raw(Smooth *c, SdfFn f, const float *k, float bx0, float by0, float bx1, float by1,
                    float grow, uint32_t color, float opacity) {
@@ -1472,6 +1616,10 @@ static void sm_raw(Smooth *c, SdfFn f, const float *k, float bx0, float by0, flo
     int x, y;
     int r, g, b;
     float alpha = c->alpha * opacity;
+    if (c->tilted) {
+        sm_raw_tilted(c, f, k, bx0, by0, bx1, by1, grow, color, opacity);
+        return;
+    }
     r = (int)(color >> 16) & 255;
     g = (int)(color >> 8) & 255;
     b = (int)color & 255;
@@ -1921,6 +2069,32 @@ static void toon_desk(Smooth *c, const Layout *L) {
             sm_capsule(c, a + 0.5f, y + 0.5f, b + 0.5f, y + 0.5f, 0.22f, 0.0f, C_GRAIN);
 }
 
+static void toon_tilted_desk(Smooth *c, const Layout *L) {
+    const float x0 = L->desk_x0 - 0.4f, x1 = L->desk_x1 + 1.4f;
+    int i, a, b, y;
+    c->tilted = 1;
+    sm_rrect(c, x0, PLANE_Y0, x1, PLANE_Y1 + 0.5f, 0.6f, c->ow, INK);
+    c->tilted = 0;
+    sm_rrect(c, x0, 51.0f, x1, 59.4f, 1.0f, c->ow, INK);
+    c->tilted = 1;
+    sm_rrect(c, x0, PLANE_Y0, x1, PLANE_Y1 + 0.5f, 0.6f, 0.0f, C_DESK);
+    c->tilted = 0;
+    sm_rrect(c, x0, 51.0f, x1, 59.4f, 1.0f, 0.0f, C_DESK_D);
+    sm_rrect(c, x0, 51.0f, x1, 52.0f, 0.5f, 0.0f, C_DESK_L);
+    for (i = 0; i < GRAIN_COUNT; i++)
+        if (desk_grain(L, i, &a, &b, &y))
+            sm_capsule(c, a + 0.5f, y + 0.5f, b + 0.5f, y + 0.5f, 0.22f, 0.0f, C_GRAIN);
+}
+
+/* The near side of a keyboard seen in perspective: it has some thickness. */
+static void toon_keyboard_edge(Smooth *c, const Layout *L) {
+    float x0, x1, y, unused;
+    plane_to_screen(L->keyboard.x0 + 0.6f, L->keyboard.y1 - 0.6f, &x0, &y);
+    plane_to_screen(L->keyboard.x1 + 0.4f, L->keyboard.y1 - 0.6f, &x1, &unused);
+    sm_rrect(c, x0, y - 1.5f, x1, y + 1.4f, 0.7f, c->ow, INK);
+    sm_rrect(c, x0, y - 1.5f, x1, y + 1.4f, 0.7f, 0.0f, darker(C_CASE));
+}
+
 static void toon_keyboard(Smooth *c, const Layout *L, const uint32_t *lit) {
     int i, n = L->full ? full_count : simple_count;
     float x0 = L->keyboard.x0 + 0.6f, y0 = L->keyboard.y0 + 0.6f;
@@ -1942,20 +2116,61 @@ static void toon_keyboard(Smooth *c, const Layout *L, const uint32_t *lit) {
     }
 }
 
+static void toon_pad(Smooth *c, const Layout *L) {
+    float x0 = L->pad.x0 + 0.6f, y0 = L->pad.y0 + 0.6f, x1 = L->pad.x1 + 0.4f, y1 = L->pad.y1 + 0.4f;
+    part_colors(c, C_PAD, C_OUT);
+    sm_rrect(c, x0, y0, x1, y1, 1.5f, c->ow, INK);
+    sm_rrect(c, x0, y0, x1, y1, 1.5f, 0.0f, C_PAD);
+    sm_clip(c, 0.0f, y0, (float)W, y0 + 1.2f);
+    sm_rrect(c, x0, y0, x1, y1, 1.5f, 0.0f, C_PAD_L);
+    sm_noclip(c);
+}
+
+/* The mouse in perspective: a hump, highest under the palm, whose long buttons
+   slope towards us. */
+static void mouse_hump(Smooth *c, float x, float y, float grow, uint32_t color) {
+    sm_ellipse(c, x, y - 4.2f, 3.9f, 3.9f, grow, color);
+    sm_rrect(c, x - 4.2f, y - 5.2f, x + 4.2f, y, 2.4f, grow, color);
+}
+
+static void toon_tilted_mouse(Smooth *c, const Pose *p) {
+    const float x = p->mouse_x + 0.5f, y = p->mouse_y + 1.0f; /* the middle of its near edge */
+    const float roll = p->wheel == 2 ? 0.4f : 0.0f;
+    const uint32_t wheel = (p->wheel || (p->buttons & (1 << CAT_BUTTON_MIDDLE))) ? C_HOT : C_WHEEL;
+    const float far = (float)(W + H);
+    int i;
+    if (c->mode != CAT_STYLE_NEON) { /* its shadow on the desk */
+        const float alpha = c->alpha;
+        c->alpha = alpha * 0.25f;
+        c->exact = 1;
+        sm_ellipse(c, x + 0.6f, y - 0.4f, 5.2f, 1.7f, 0.0f, 0x000000u);
+        c->exact = 0;
+        c->alpha = alpha;
+    }
+    part_colors(c, C_MOUSE, C_OUT);
+    mouse_hump(c, x, y, c->ow, INK);
+    mouse_hump(c, x, y, 0.0f, C_MOUSE_S); /* the sides, in the shade */
+    sm_ellipse(c, x, y - 4.4f, 3.6f, 3.6f, 0.0f, C_MOUSE);
+    sm_rrect(c, x - 3.9f, y - 5.4f, x + 3.9f, y - 0.9f, 2.2f, 0.0f, C_MOUSE);
+    for (i = 0; i < 2; i++) { /* the cat's left button is on our right */
+        if (!(p->buttons & (1 << (i ? CAT_BUTTON_RIGHT : CAT_BUTTON_LEFT)))) continue;
+        sm_clip(c, i ? -far : x, y - 4.9f, i ? x : far, far);
+        sm_rrect(c, x - 3.9f, y - 7.0f, x + 3.9f, y - 0.9f, 2.2f, 0.0f, C_HOT);
+        sm_noclip(c);
+    }
+    sm_ellipse(c, x - 1.1f, y - 6.6f, 1.2f, 0.5f, 0.0f, mix(C_MOUSE, 0xFFFFFFu, 0.45f)); /* shine on its back */
+    sm_curve(c, x - 4.0f, y - 4.4f, x, y - 5.6f, x + 4.0f, y - 4.4f, 0.2f, INK);
+    sm_capsule(c, x, y - 5.0f, x, y - 0.9f, 0.2f, 0.0f, INK);
+    sm_rrect(c, x - 0.75f, y - 3.7f + roll, x + 0.75f, y - 1.9f + roll, 0.7f, 0.18f, INK);
+    sm_rrect(c, x - 0.6f, y - 3.6f + roll, x + 0.6f, y - 2.0f + roll, 0.6f, 0.0f, wheel);
+}
+
 static void toon_mouse(Smooth *c, const Layout *L, const Pose *p) {
     float mx = (float)p->mouse_x, my = (float)p->mouse_y;
     float x0 = mx - 2.9f, x1 = mx + 3.9f, y0 = my - 3.9f, y1 = my + 5.9f;
-    float px0 = L->pad.x0 + 0.6f, py0 = L->pad.y0 + 0.6f, px1 = L->pad.x1 + 0.4f, py1 = L->pad.y1 + 0.4f;
     uint32_t wheel = (p->wheel || (p->buttons & (1 << CAT_BUTTON_MIDDLE))) ? C_HOT : C_WHEEL;
 
-    if (!p->no_pad) {
-        part_colors(c, C_PAD, C_OUT);
-        sm_rrect(c, px0, py0, px1, py1, 1.5f, c->ow, INK);
-        sm_rrect(c, px0, py0, px1, py1, 1.5f, 0.0f, C_PAD);
-        sm_clip(c, 0.0f, py0, (float)W, py0 + 1.2f);
-        sm_rrect(c, px0, py0, px1, py1, 1.5f, 0.0f, C_PAD_L);
-        sm_noclip(c);
-    }
+    if (!p->no_pad) toon_pad(c, L);
 
     part_colors(c, C_MOUSE, C_OUT);
     sm_rrect(c, x0, y0, x1, y1, 3.3f, c->ow, INK);
@@ -2120,7 +2335,7 @@ static void toon_bubbles(Smooth *c, const Pose *p, int right) {
 }
 
 static void render_cartoon(const Pose *p, Smooth *c) {
-    Layout L = make_layout(p->left_handed, p->full, p->figure, p->desk_length, p->rest);
+    Layout L = make_layout(p->left_handed, p->full, p->figure, p->desk_length, p->rest, p->perspective);
     int i;
     apply_lean(&L, p->lean);
     use_colors(p);
@@ -2132,9 +2347,10 @@ static void render_cartoon(const Pose *p, Smooth *c) {
     if (body->sits && !p->no_desk) {
         sm_origin(c, (float)SX, (float)TOP);
         part_colors(c, C_DESK, C_OUT);
-        toon_desk(c, &L);
+        if (p->perspective) toon_tilted_desk(c, &L);
+        else toon_desk(c, &L);
     }
-    sm_origin(c, (float)(L.cat_ox + SX), (float)TOP);
+    sm_origin(c, (float)(L.cat_ox + SX), (float)(L.cat_oy + TOP));
     part_colors(c, coat->fur, coat->outline);
     toon_tail(c, p->tail);
     toon_body(c);
@@ -2143,11 +2359,21 @@ static void render_cartoon(const Pose *p, Smooth *c) {
     sm_origin(c, (float)SX, (float)TOP);
     if (!body->sits && !p->no_desk) {
         part_colors(c, C_DESK, C_OUT);
-        toon_desk(c, &L);
+        if (p->perspective) toon_tilted_desk(c, &L);
+        else toon_desk(c, &L);
     }
     part_colors(c, C_CASE, C_OUT);
-    toon_keyboard(c, &L, p->keys);
-    toon_mouse(c, &L, p);
+    if (p->perspective) {
+        toon_keyboard_edge(c, &L);
+        c->tilted = 1;
+        toon_keyboard(c, &L, p->keys);
+        if (!p->no_pad) toon_pad(c, &L);
+        c->tilted = 0;
+        toon_tilted_mouse(c, p);
+    } else {
+        toon_keyboard(c, &L, p->keys);
+        toon_mouse(c, &L, p);
+    }
     part_colors(c, coat->fur, coat->outline);
     for (i = 0; i < 2; i++) toon_arm(c, L.shoulder_x[i], L.shoulder_y, p->paw_x[i], p->paw_y[i], i == PAW_RIGHT ? -1.0f : 1.0f);
     c->ink = C_OUT;
@@ -2156,7 +2382,7 @@ static void render_cartoon(const Pose *p, Smooth *c) {
 
     c->neon = 0x9FF3FFu;
     if (p->zzz) {
-        sm_origin(c, (float)(L.cat_ox + SX), (float)TOP);
+        sm_origin(c, (float)(L.cat_ox + SX), (float)(L.cat_oy + TOP));
         toon_z(c, body->zx + 0.5f, body->zy + 0.5f, 3.0f);
         if (p->zzz >= 2) toon_z(c, body->zx + 4.5f, body->zy - 5.5f, 3.0f);
         if (p->zzz >= 3) toon_z(c, body->zx + 8.5f, body->zy - 11.5f, 4.0f);
@@ -2181,7 +2407,7 @@ static float frand(CatState *c) {
 
 static Layout layout_of(const CatState *c) {
     set_picture_width(c->no_desk, c->desk_length);
-    return make_layout(c->left_handed, c->full_keyboard, c->figure, c->desk_length, c->rest);
+    return make_layout(c->left_handed, c->full_keyboard, c->figure, c->desk_length, c->rest, c->perspective);
 }
 
 static void approach(float *value, float target, double dt, float speed) {
@@ -2266,6 +2492,7 @@ static void make_pose(const CatState *c, Pose *p) {
     p->desk_length = c->desk_length;
     p->no_pad = c->no_pad;
     p->rest = c->rest;
+    p->perspective = c->perspective;
     p->lean = (int)floorf(c->lean + 0.5f);
     p->odd_iris[0] = c->odd_iris[0];
     p->odd_iris[1] = c->odd_iris[1];
@@ -2283,6 +2510,22 @@ static void make_pose(const CatState *c, Pose *p) {
         grip_position(c, &gx, &gy);
         p->paw_x[L.mouse_paw] = (int)gx;
         p->paw_y[L.mouse_paw] = (int)gy;
+    }
+    if (c->perspective) { /* the pose has the places on screen: of the paws, of the mouse's near edge */
+        float x, y;
+        for (i = 0; i < 2; i++) {
+            /* a paw is above what it touches, PAW_REST pixels further down the desk */
+            plane_to_screen(p->paw_x[i] + 0.5f, p->paw_y[i] + 2.5f, &x, &y);
+            p->paw_x[i] = (int)floorf(x);
+            p->paw_y[i] = (int)floorf(y - 2.0f);
+        }
+        plane_to_screen(p->mouse_x + 0.5f, p->mouse_y + 5.5f, &x, &y);
+        p->mouse_x = (int)floorf(x);
+        p->mouse_y = (int)floorf(y);
+        if (c->gripping) {
+            p->paw_x[L.mouse_paw] = p->mouse_x;
+            p->paw_y[L.mouse_paw] = p->mouse_y - 7 + (mouse_press(c) ? 1 : 0);
+        }
     }
     for (i = 0; i < c->held_count; i++) {
         slot = find_key(c->full_keyboard, c->held[i].row, c->held[i].x);
@@ -2333,30 +2576,30 @@ static void make_pose(const CatState *c, Pose *p) {
 static void render_pose(const Pose *p, Image *canvas) {
     Image layer;
     int i;
-    Layout L = make_layout(p->left_handed, p->full, p->figure, p->desk_length, p->rest);
+    Layout L = make_layout(p->left_handed, p->full, p->figure, p->desk_length, p->rest, p->perspective);
     apply_lean(&L, p->lean);
     use_colors(p);
     clear(canvas);
 
     if (body->sits && !p->no_desk) { /* a sitting cat sits on the desk, behind the keyboard */
         origin(canvas, &layer, SX, TOP);
-        draw_desk(canvas, &layer, &L);
+        (p->perspective ? draw_tilted_desk : draw_desk)(canvas, &layer, &L);
     }
-    origin(canvas, &layer, L.cat_ox + SX, TOP);
+    origin(canvas, &layer, L.cat_ox + SX, L.cat_oy + TOP);
     draw_tail(canvas, &layer, p->tail);
     draw_body(canvas, &layer);
     draw_head(canvas, &layer, p->eyes, p->look_x, p->look_y, p->smile, 1);
 
     origin(canvas, &layer, SX, TOP);
-    if (!body->sits && !p->no_desk) draw_desk(canvas, &layer, &L);
-    draw_keyboard(canvas, &layer, &L, p->keys);
-    draw_mouse(canvas, &layer, &L, p);
+    if (!body->sits && !p->no_desk) (p->perspective ? draw_tilted_desk : draw_desk)(canvas, &layer, &L);
+    (p->perspective ? draw_tilted_keyboard : draw_keyboard)(canvas, &layer, &L, p->keys);
+    (p->perspective ? draw_tilted_mouse : draw_mouse)(canvas, &layer, &L, p);
     for (i = 0; i < 2; i++)
         draw_arm(canvas, &layer, L.shoulder_x[i], L.shoulder_y, p->paw_x[i], p->paw_y[i], i == PAW_RIGHT ? -1.0f : 1.0f);
     if (p->blocked) draw_lock(canvas, &layer, (L.keyboard.x0 + L.keyboard.x1) / 2 - 3, DEVICE_Y1 - 6);
 
     if (p->zzz) {
-        origin(canvas, &layer, L.cat_ox + SX, TOP);
+        origin(canvas, &layer, L.cat_ox + SX, L.cat_oy + TOP);
         clear(&layer);
         draw_z(&layer, (int)body->zx, (int)body->zy, 4);
         if (p->zzz >= 2) draw_z(&layer, (int)body->zx + 4, (int)body->zy - 6, 4);
@@ -2445,6 +2688,11 @@ static void spawn_bubble(CatState *c, int row, float x, const char *label) {
     b->born = c->time;
     b->x = (key.x0 + key.x1 + 1) * 0.5f + SX;
     b->y = (float)(key.y0 + TOP);
+    if (c->perspective) {
+        plane_to_screen((key.x0 + key.x1 + 1) * 0.5f, (float)key.y0, &b->x, &b->y);
+        b->x += SX;
+        b->y += TOP;
+    }
 }
 
 /* ---------------------------------------------------------------- public API */
@@ -2511,7 +2759,7 @@ int cat_head_hit(const CatState *c, float x, float y) {
     Layout L = layout_of(c);
     apply_lean(&L, (int)floorf(c->lean + 0.5f));
     x -= (float)(L.cat_ox + SX); /* to cat coordinates */
-    y -= (float)TOP;
+    y -= (float)(L.cat_oy + TOP);
     {
         const BodyType *b = &BODIES[c->figure];
         const float *e = b->ear;
@@ -2543,7 +2791,7 @@ void cat_face_position(const CatState *c, float *x, float *y) {
     Layout L = layout_of(c);
     apply_lean(&L, (int)floorf(c->lean + 0.5f));
     *x = (float)(CAT_CENTER_X + L.cat_ox + SX);
-    *y = BODIES[c->figure].hy + TOP;
+    *y = BODIES[c->figure].hy + L.cat_oy + TOP;
 }
 
 void cat_set_bubbles(CatState *c, int on) {
@@ -2582,6 +2830,8 @@ int cat_picture_width(const CatState *c) {
 void cat_set_mouse_hold(CatState *c, double seconds) { c->mouse_hold = seconds < 0.1 ? 0.1 : seconds; }
 
 void cat_set_sleep_after(CatState *c, double seconds) { c->sleep_after = seconds > 0.0 ? seconds : 0.0; }
+
+void cat_set_perspective(CatState *c, int on) { c->perspective = on != 0; }
 
 void cat_set_rest(CatState *c, int rest) {
     rest = rest == CAT_REST_MOUSE ? CAT_REST_MOUSE : CAT_REST_KEYS;

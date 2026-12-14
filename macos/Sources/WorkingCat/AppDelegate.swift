@@ -256,6 +256,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         cat_set_desk(cat, defaults.object(forKey: "desk") as? Bool ?? true ? 1 : 0)
         cat_set_desk_length(cat, Int32(deskLength))
         cat_set_pad(cat, defaults.object(forKey: "pad") as? Bool ?? true ? 1 : 0)
+        cat_set_perspective(cat, defaults.bool(forKey: "perspective") ? 1 : 0)
         cat_set_rest(cat, Int32(defaults.integer(forKey: "rest")))
         cat_set_mouse_hold(cat, mouseHold)
         cat_set_sleep_after(cat, sleepAfter)
@@ -308,6 +309,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         add(Strings.leftHanded, #selector(toggleLeftHanded), on: leftHanded, to: catMenu)
 
         let placeMenu = addSubmenu(Strings.workplace, to: menu)
+        addChoices(Strings.views, chosen: defaults.bool(forKey: "perspective") ? 1 : 0,
+                   #selector(chooseView(_:)), to: addSubmenu(Strings.view, to: placeMenu))
         let deskMenu = addSubmenu(Strings.desk, to: placeMenu)
         add(Strings.show, #selector(toggleDesk), on: defaults.object(forKey: "desk") as? Bool ?? true, to: deskMenu)
         add(Strings.deskLengthItem, #selector(openDeskLength), to: deskMenu)
@@ -447,7 +450,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     /// Everything about the cat's looks at random: style, figure, coat, outline,
-    /// colours, keyboard, desk, pad and key names. Hand, sizes and timings stay.
+    /// colours, view, keyboard, desk, pad and key names. Hand, sizes and timings stay.
     @objc private func randomCat() {
         func pick(_ count: Int32) -> Int { Int.random(in: 0..<Int(count)) }
         defaults.set(pick(CAT_STYLE_COUNT), forKey: "style")
@@ -458,6 +461,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             defaults.set(Int.random(in: 0..<Int(cat_color_count(Int32(part)))), forKey: "color\(part)")
         }
         fullKeyboard = Bool.random()
+        defaults.set(Bool.random(), forKey: "perspective")
         defaults.set(Int.random(in: 0..<4) != 0, forKey: "desk")
         defaults.set(Int.random(in: 0..<4) != 0, forKey: "pad")
         bubbleMode = Bool.random() ? Int(CAT_BUBBLES_CLOUDS) : Int(CAT_BUBBLES_FLOAT)
@@ -474,6 +478,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func togglePad() {
         defaults.set(!(defaults.object(forKey: "pad") as? Bool ?? true), forKey: "pad")
+        applyCatSettings()
+    }
+
+    @objc private func chooseView(_ sender: NSMenuItem) {
+        defaults.set(sender.tag == 1, forKey: "perspective")
         applyCatSettings()
     }
 

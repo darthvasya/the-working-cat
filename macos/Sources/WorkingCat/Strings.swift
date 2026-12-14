@@ -48,6 +48,9 @@ enum Strings {
     static let workplace = pick("Workplace", "Рабочее место")
     static let window = pick("Window", "Окно")
     static let show = pick("Show", "Показывать")
+    static let view = pick("View", "Вид")
+    /// Off and on for cat_set_perspective().
+    static let views = [pick("From Above", "Сверху"), pick("In Perspective", "В перспективе")]
     static let desk = pick("Desk", "Стол")
     static let deskLengthItem = pick("Length…", "Длина…")
     static let mouse = pick("Mouse", "Мышка")

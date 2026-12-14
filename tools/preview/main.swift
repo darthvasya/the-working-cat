@@ -261,6 +261,29 @@ func writeFigures(to dir: URL, scale: Int = 4) throws {
     }
 }
 
+/// The desk from above and in perspective, with either way for the paws to rest: preview-views.png.
+func writeViews(to dir: URL, scale: Int = 5) throws {
+    let w = Int(CAT_WIDTH) * scale, top = 26 * scale, h = Int(CAT_HEIGHT) * scale - top, gap = 4 * scale
+    var sheet = Bitmap(width: w * 2 + gap * 3, height: h * 2 + gap * 3)
+    sheet.fill(0x2E, 0x34, 0x40)
+    for i in 0..<4 {
+        let cat = cat_create(7)!
+        cat_set_bubbles(cat, 0) // nothing above the cat: the empty rows are cut off
+        cat_set_perspective(cat, Int32(i % 2))
+        cat_set_rest(cat, Int32(i / 2))
+        cat_set_keyboard(cat, Int32(i / 2))
+        cat_mouse_move(cat, 0.5, 0.5)
+        tick(cat, seconds: 2)
+        if i / 2 == 1 { cat_mouse_button(cat, Int32(CAT_BUTTON_LEFT), 1) }
+        tick(cat, seconds: 0.1)
+        var picture = render(cat, style: Int32(CAT_STYLE_CARTOON), scale: scale)
+        picture = Bitmap(width: w, height: h, rgba: Array(picture.rgba[(top * w * 4)...]))
+        sheet.draw(picture, at: gap + (i % 2) * (w + gap), gap + (i / 2) * (h + gap))
+        cat_destroy(cat)
+    }
+    try sheet.writePNG(to: dir.appendingPathComponent("preview-views.png"))
+}
+
 /// Six cats with very different settings: preview-showcase.png, the README's first picture.
 func writeShowcase(to dir: URL, scale: Int = 4) throws {
     struct Look {
@@ -364,6 +387,7 @@ if args[1] == "frames" {
     try writeCoats(to: out)
     try writeOutlines(to: out)
     try writeFigures(to: out)
+    try writeViews(to: out)
     try writeShowcase(to: out)
 } else {
     try writeIcons(to: out)

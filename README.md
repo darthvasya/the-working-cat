@@ -41,7 +41,13 @@ Windows.
   amber or odd — a random pair every time), whiskers (or none), desk,
   keyboard, mouse, mouse pad and letters (any colour you like).
 - **Random Cat** shuffles everything that changes how the cat looks: style,
-  figure, coat, outline, colours, keyboard, desk, mouse pad and key names.
+  figure, coat, outline, colours, view, keyboard, desk, mouse pad and key
+  names.
+- Two views of the desk: from above or in perspective, with the keyboard lying
+  flat and a rounded mouse. Works with every style and figure.
+
+  ![The desk from above and in perspective](docs/preview-views.png)
+
 - The desk and the mouse pad can be hidden, each on its own; without a desk
   the keyboard and mouse float in the air. The desk can also be shorter or up
   to three times longer than usual.

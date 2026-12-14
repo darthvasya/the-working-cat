@@ -171,6 +171,10 @@ int cat_picture_width(const CatState *cat);
 /* Show (1, default) or hide (0) the mouse pad. */
 void cat_set_pad(CatState *cat, int shown);
 
+/* See the desk straight from above (0, default) or at an angle (1): the far
+   edge is shorter, the keyboard lies flat and the mouse is a hump. */
+void cat_set_perspective(CatState *cat, int on);
+
 /* Where the paws rest while nothing happens. */
 #define CAT_REST_KEYS 0  /* typing: both on the keyboard, on D and K (default) */
 #define CAT_REST_MOUSE 1 /* one on the mouse, the other on W (left-handed: on O) */
