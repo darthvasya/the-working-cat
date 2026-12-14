@@ -1281,14 +1281,14 @@ static void draw_mouse(Image *dst, Image *layer, const Layout *L, const Pose *p)
     erase(layer, mx + 3, my + 5);
     composite(dst, layer, C_OUT);
 
-    fill_rect(dst, mx - 3, my + 2, mx + 3, my + 2, C_OUT);
-    if (p->buttons & (1 << CAT_BUTTON_LEFT)) fill_rect(dst, mx + 1, my + 3, mx + 3, my + 4, C_HOT);
-    if (p->buttons & (1 << CAT_BUTTON_RIGHT)) fill_rect(dst, mx - 3, my + 3, mx - 1, my + 4, C_HOT);
+    fill_rect(dst, mx - 3, my - 1, mx + 3, my - 1, C_OUT);
+    fill_rect(dst, mx, my, mx, my + 5, C_OUT);
+    if (p->buttons & (1 << CAT_BUTTON_LEFT)) fill_rect(dst, mx + 1, my, mx + 3, my + 4, C_HOT);
+    if (p->buttons & (1 << CAT_BUTTON_RIGHT)) fill_rect(dst, mx - 3, my, mx - 1, my + 4, C_HOT);
     wheel_hi = (p->wheel || (p->buttons & (1 << CAT_BUTTON_MIDDLE))) ? C_HOT : C_WHEEL;
     wheel_lo = C_MOUSE_S;
     put(dst, mx, my + 3, p->wheel == 2 ? wheel_lo : wheel_hi);
     put(dst, mx, my + 4, p->wheel == 2 ? wheel_hi : wheel_lo);
-    put(dst, mx, my + 5, C_OUT);
 }
 
 /* Where the elbow of an arm from the shoulder (sx, sy) to the paw (px, py) is:
@@ -1907,17 +1907,17 @@ static void toon_mouse(Smooth *c, const Layout *L, const Pose *p) {
     sm_rrect(c, x0, y0, x1, y1, 3.3f, 0.0f, C_MOUSE_S);
     /* the mouse faces the cat, so the cat's left button is on our right */
     if (p->buttons & (1 << CAT_BUTTON_LEFT)) {
-        sm_clip(c, mx + 0.5f, my + 2.6f, (float)W, 80.0f);
+        sm_clip(c, mx + 0.5f, my - 0.5f, (float)W, 80.0f);
         sm_rrect(c, x0, y0, x1, y1, 3.3f, 0.0f, C_HOT);
     }
     if (p->buttons & (1 << CAT_BUTTON_RIGHT)) {
-        sm_clip(c, 0.0f, my + 2.6f, mx + 0.5f, 80.0f);
+        sm_clip(c, 0.0f, my - 0.5f, mx + 0.5f, 80.0f);
         sm_rrect(c, x0, y0, x1, y1, 3.3f, 0.0f, C_HOT);
     }
     sm_clip(c, x0 + 0.3f, 0.0f, x1 - 0.3f, 80.0f);
-    sm_capsule(c, x0, my + 2.5f, x1, my + 2.5f, 0.22f, 0.0f, INK);
+    sm_capsule(c, x0, my - 0.5f, x1, my - 0.5f, 0.22f, 0.0f, INK);
     sm_noclip(c);
-    sm_capsule(c, mx + 0.5f, my + 2.5f, mx + 0.5f, my + 5.7f, 0.2f, 0.0f, INK);
+    sm_capsule(c, mx + 0.5f, my - 0.5f, mx + 0.5f, my + 5.7f, 0.2f, 0.0f, INK);
     sm_rrect(c, mx + 0.1f, my + 2.9f + (p->wheel == 2 ? 0.5f : 0.0f), mx + 0.9f,
              my + 4.4f + (p->wheel == 2 ? 0.5f : 0.0f), 0.35f, 0.0f, wheel);
 }
@@ -2156,7 +2156,7 @@ static int mouse_press(const CatState *c) {
 /* Where a paw holding the mouse is. */
 static void grip_position(const CatState *c, float *x, float *y) {
     *x = (float)(int)floorf(c->mouse_x + 0.5f);
-    *y = (float)((int)floorf(c->mouse_y + 0.5f) - 4 + (mouse_press(c) ? 1 : 0));
+    *y = (float)((int)floorf(c->mouse_y + 0.5f) - 3 + (mouse_press(c) ? 1 : 0)); /* toes on the buttons */
 }
 
 static void home_paw(const Layout *L, int paw, float *x, float *y) {
