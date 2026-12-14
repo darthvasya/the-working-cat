@@ -374,7 +374,7 @@ struct CatState {
 
     int look_x, look_y;
     double next_blink, blink_until;
-    double last_activity;
+    double last_activity, last_scroll;
     int petting;
     double pet_until;
 
@@ -2397,7 +2397,7 @@ CatState *cat_create(uint32_t seed) {
         c->paws[i].last_x = HOME_X[i];
         c->paws[i].last_up = -100.0;
     }
-    c->mouse_until = -100.0;
+    c->mouse_until = c->last_scroll = -100.0;
     c->bubble_mode = CAT_BUBBLES_CLOUDS;
     c->mouse_hold = MOUSE_HOLD;
     c->sleep_after = SLEEP_AFTER;
@@ -2411,7 +2411,6 @@ CatState *cat_create(uint32_t seed) {
 }
 
 CatStats *cat_stats_start(CatState *cat) {
-    cat->stats.enabled = 1;
     return &cat->stats;
 }
 
@@ -2626,7 +2625,11 @@ void cat_mouse_button(CatState *c, int button, int down) {
 }
 
 void cat_scroll(CatState *c, float notches) {
-    if (notches != 0) cat_stats_record(&c->stats, SCROLL);
+    if (notches != 0) {
+        /* A trackpad swipe comes as dozens of events: count it as one scroll. */
+        if (c->time - c->last_scroll > 0.4) cat_stats_record(&c->stats, SCROLL);
+        c->last_scroll = c->time;
+    }
     c->last_activity = c->time;
     c->mouse_until = c->time + c->mouse_hold;
     c->wheel_travel += fabsf(notches);

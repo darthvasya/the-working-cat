@@ -36,6 +36,12 @@ static void test_days(void) {
 static void test_input_and_restart(void) {
     CatState *cat = cat_create(1);
     CatStats *s = cat_stats_start(cat);
+    cat_key(cat, 9, 1, 2.25f, CAT_ROW_HOME);
+    cat_key(cat, 9, 0, 2.25f, CAT_ROW_HOME);
+    cat_mouse_button(cat, CAT_BUTTON_LEFT, 1);
+    cat_mouse_button(cat, CAT_BUTTON_LEFT, 0);
+    assert(!cat_stats_dirty(s)); /* off until the user turns it on */
+    cat_stats_set_enabled(s, 1);
     cat_set_bubbles(cat, CAT_BUBBLES_OFF);
     int date = cat_stats_today();
     for (int i = 0; i < 2; ++i) {
@@ -53,23 +59,47 @@ static void test_input_and_restart(void) {
     cat_mouse_button(cat, CAT_BUTTON_MIDDLE, 0);
     cat_scroll(cat, 0);
     cat_scroll(cat, -0.5f);
+    cat_scroll(cat, -0.5f); /* the same swipe */
     cat_pet(cat, 1);
     cat_pet(cat, 1);
     cat_pet(cat, 0);
     assert(cat_stats_dirty(s));
 
-    size_t size;
-    const void *bytes = cat_stats_data(s, &size);
     CatState *other = cat_create(2);
     CatStats *copy = cat_stats_start(other);
+    CatKeyCount ranks[CAT_STATS_MAX_RANKS];
+    size_t size;
+    const void *bytes = cat_stats_data(s, &size);
+    /* Too little typed: no ranking on the screen or in the saved data. */
+    assert(!cat_stats_ranking_ready(s, date));
+    assert(!cat_stats_ranking(s, date, CAT_STATS_LETTERS, ranks));
+    assert(cat_stats_restore(copy, bytes, size));
+    for (int i = 0; i < CAT_STATS_RANKING_MIN; ++i) {
+        cat_key_named(other, 1, 1, 2.25f, CAT_ROW_HOME, "b");
+        cat_key(other, 1, 0, 2.25f, CAT_ROW_HOME);
+    }
+    assert(!cat_stats_ranking_ready(copy, date)); /* still off */
+    cat_stats_set_enabled(copy, 1);
+    for (int i = 0; i < CAT_STATS_RANKING_MIN; ++i) {
+        cat_key_named(other, 1, 1, 2.25f, CAT_ROW_HOME, "b");
+        cat_key(other, 1, 0, 2.25f, CAT_ROW_HOME);
+    }
+    assert(cat_stats_ranking_ready(copy, date));
+    assert(cat_stats_ranking(copy, date, CAT_STATS_LETTERS, ranks) == 1); /* the first A and Ё were not saved */
+    assert(!strcmp(ranks[0].label, "B") && ranks[0].count == CAT_STATS_RANKING_MIN);
+
+    for (int i = 0; i < CAT_STATS_RANKING_MIN; ++i) {
+        cat_key_named(cat, 8, 1, 7.5f, CAT_ROW_NUMBER, "7");
+        cat_key(cat, 8, 0, 7.5f, CAT_ROW_NUMBER);
+    }
+    bytes = cat_stats_data(s, &size);
     assert(!cat_stats_restore(copy, NULL, 0));
     assert(!cat_stats_restore(copy, bytes, size - 1));
     assert(cat_stats_restore(copy, bytes, size));
     cat_destroy(cat);
     assert(!cat_stats_dirty(copy));
     CatReport r = cat_stats_report(copy, date);
-    assert(r.keys == 7 && r.clicks == 1 && r.middle == 1 && r.pets == 1 && r.scrolls == 1);
-    CatKeyCount ranks[CAT_STATS_MAX_RANKS];
+    assert(r.keys == 7 + CAT_STATS_RANKING_MIN && r.clicks == 1 && r.middle == 1 && r.pets == 1 && r.scrolls == 1);
     assert(cat_stats_ranking(copy, date, CAT_STATS_LETTERS, ranks) == 2);
     assert(!strcmp(ranks[0].label, "Ё") && ranks[0].count == 2);
     assert(!strcmp(ranks[1].label, "A") && ranks[1].count == 1);
@@ -78,15 +108,15 @@ static void test_input_and_restart(void) {
     assert(cat_stats_ranking(copy, date, CAT_STATS_CONTROLS, ranks) == 2);
     assert(!strcmp(ranks[0].label, "SPACE") && !strcmp(ranks[1].label, "↑"));
     cat_key(other, 7, 1, 7, CAT_ROW_SPACE);
-    assert(cat_stats_report(copy, date).keys == 8);
+    assert(cat_stats_report(copy, date).keys == 8 + CAT_STATS_RANKING_MIN);
     cat_stats_saved(copy);
     assert(!cat_stats_dirty(copy));
-    cat_stats_set_paused(copy, 1);
+    cat_stats_set_enabled(copy, 0);
     cat_stats_clear(copy);
     cat_key(other, 8, 1, 7, CAT_ROW_SPACE);
     cat_mouse_button(other, CAT_BUTTON_LEFT, 1);
     assert(!cat_stats_dirty(copy) && !cat_stats_report(copy, date).keys);
-    cat_stats_set_paused(copy, 0);
+    cat_stats_set_enabled(copy, 1);
     cat_scroll(other, 1);
     assert(cat_stats_report(copy, date).scrolls == 1);
     cat_destroy(other);

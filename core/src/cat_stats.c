@@ -48,11 +48,12 @@ static int date_of(struct tm t) {
 
 int cat_stats_today(void) { return date_of(local_now()); }
 
-void cat_stats_set_paused(CatStats *s, int paused) { s->enabled = !paused; }
+void cat_stats_set_enabled(CatStats *s, int enabled) { s->enabled = enabled != 0; }
 
 void cat_stats_clear(CatStats *s) {
     free(s->days);
-    s->days = NULL;
+    free(s->snapshot);
+    s->days = s->snapshot = NULL;
     s->count = s->dirty = 0;
 }
 
@@ -121,6 +122,7 @@ void cat_stats_record_at(CatStats *s, CatAction action, int date, int minute) {
 }
 
 void cat_stats_key(CatStats *s, CatAction action, const char *label) {
+    if (!s->enabled) return;
     struct tm now = local_now();
     CatDay *day = record_at(s, action, date_of(now), now.tm_hour * 60 + now.tm_min);
     if (!day) return;
@@ -139,10 +141,22 @@ void cat_stats_key(CatStats *s, CatAction action, const char *label) {
     }
 }
 
+static int ranking_ready(const CatDay *day) {
+    uint32_t typed = 0;
+    for (int group = 0; group < 2; ++group) /* letters and symbols */
+        for (int i = 0; i < CAT_STATS_MAX_RANKS; ++i) typed += day->frequencies[group][i];
+    return typed >= CAT_STATS_RANKING_MIN;
+}
+
+int cat_stats_ranking_ready(const CatStats *s, int date) {
+    int index = position(s, (uint32_t)date);
+    return index < s->count && s->days[index].date == (uint32_t)date && ranking_ready(&s->days[index]);
+}
+
 int cat_stats_ranking(const CatStats *s, int date, int group, CatKeyCount *out) {
     int index = position(s, (uint32_t)date), count = 0;
     if (index == s->count || s->days[index].date != (uint32_t)date ||
-        group < 1 || group > 3 || !out) return 0;
+        group < 1 || group > 3 || !out || !ranking_ready(&s->days[index])) return 0;
     --group;
     for (int i = 0; i < CAT_STATS_MAX_RANKS && names[group][i]; ++i) {
         uint32_t n = s->days[index].frequencies[group][i];
@@ -220,9 +234,17 @@ int cat_stats_restore(CatStats *s, const void *bytes, size_t size) {
 
 int cat_stats_dirty(const CatStats *s) { return s->dirty; }
 
-const void *cat_stats_data(const CatStats *s, size_t *size) {
-    *size = s->count * sizeof(CatDay);
-    return s->days;
+const void *cat_stats_data(CatStats *s, size_t *size) {
+    *size = 0;
+    if (!s->count) return NULL;
+    CatDay *copy = realloc(s->snapshot, s->count * sizeof(*copy));
+    if (!copy) return NULL;
+    s->snapshot = copy;
+    memcpy(copy, s->days, s->count * sizeof(*copy));
+    for (int i = 0; i < s->count; ++i)
+        if (!ranking_ready(&copy[i])) memset(copy[i].frequencies, 0, sizeof(copy[i].frequencies));
+    *size = s->count * sizeof(*copy);
+    return copy;
 }
 
 void cat_stats_saved(CatStats *s) { s->dirty = 0; }

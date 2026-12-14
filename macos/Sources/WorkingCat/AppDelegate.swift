@@ -431,9 +431,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         applyCatSettings()
     }
 
-    /// Fine tuning: the user types their own numbers within the ranges.
     @objc private func openStatistics() { statistics.show() }
 
+    /// Fine tuning: the user types their own numbers within the ranges.
     @objc private func openTuning() {
         func field(_ value: Double) -> NSTextField {
             let field = NSTextField(string: Strings.number(value))

@@ -5,6 +5,7 @@
 #include "resource.h"
 
 #include <windowsx.h>
+#include <shlobj.h>
 #include <algorithm>
 #include <cmath>
 #include <string>
@@ -12,13 +13,13 @@
 
 namespace {
 constexpr wchar_t kPath[] = L"Software\\TheWorkingCat";
-constexpr wchar_t kHistory[] = L"DailyStatsV1";
-constexpr wchar_t kPaused[] = L"StatsPaused";
+constexpr wchar_t kEnabled[] = L"StatsEnabled"; // counting is off until the user turns the diary on
 CatStats *stats;
 HWND window;
 HICON catIcon;
 bool ru, storageError;
-DWORD paused;
+bool locked; // the old history can be neither read nor set aside: do not write over it
+DWORD enabled;
 int today, selected, selectedDate, group, hover = -1;
 CatReport report;
 
@@ -34,6 +35,77 @@ std::wstring TimeLabel(int minute) {
     wchar_t result[16];
     swprintf(result, 16, L"%02d:%02d", minute / 60, minute % 60);
     return result;
+}
+
+// The history file: %LOCALAPPDATA%/TheWorkingCat/diary.bin.
+std::wstring DiaryPath(const std::wstring &name) {
+    wchar_t folder[MAX_PATH];
+    if (FAILED(SHGetFolderPathW(nullptr, CSIDL_LOCAL_APPDATA | CSIDL_FLAG_CREATE, nullptr, 0, folder))) return {};
+    return std::wstring(folder) + L"\\TheWorkingCat" + (name.empty() ? L"" : L"\\" + name);
+}
+
+enum class Load { Ok, None, Failed };
+
+Load ReadDiary(std::vector<BYTE> *bytes) {
+    const std::wstring path = DiaryPath(L"diary.bin");
+    if (path.empty()) return Load::Failed;
+    HANDLE file = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+    if (file == INVALID_HANDLE_VALUE) {
+        const DWORD error = GetLastError();
+        return error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND ? Load::None : Load::Failed;
+    }
+    LARGE_INTEGER size{};
+    bool ok = GetFileSizeEx(file, &size) && size.QuadPart <= 128 * 1024 * 1024;
+    if (ok) {
+        bytes->resize(static_cast<size_t>(size.QuadPart));
+        DWORD read = 0;
+        ok = bytes->empty() || (ReadFile(file, bytes->data(), static_cast<DWORD>(bytes->size()), &read, nullptr) &&
+                                read == bytes->size());
+    }
+    CloseHandle(file);
+    return ok ? Load::Ok : Load::Failed;
+}
+
+// Writes a new file next to the old one and swaps them, so a crash never leaves half a history.
+bool WriteDiary(const void *bytes, size_t size) {
+    const std::wstring folder = DiaryPath(L""), path = DiaryPath(L"diary.bin"), fresh = DiaryPath(L"diary.tmp");
+    if (folder.empty()) return false;
+    CreateDirectoryW(folder.c_str(), nullptr);
+    HANDLE file = CreateFileW(fresh.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE) return false;
+    DWORD written = 0;
+    const bool ok = WriteFile(file, bytes, static_cast<DWORD>(size), &written, nullptr) && written == size &&
+                    FlushFileBuffers(file);
+    CloseHandle(file);
+    return ok && MoveFileExW(fresh.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
+}
+
+bool SetDiaryAside() {
+    SYSTEMTIME t;
+    GetLocalTime(&t);
+    wchar_t name[64];
+    swprintf(name, 64, L"diary-damaged-%04d%02d%02d-%02d%02d%02d.bin", t.wYear, t.wMonth, t.wDay, t.wHour,
+             t.wMinute, t.wSecond);
+    return MoveFileExW(DiaryPath(L"diary.bin").c_str(), DiaryPath(name).c_str(), 0) != 0;
+}
+
+// Deletes everything about the diary, the files set aside too.
+bool DeleteDiary() {
+    const std::wstring pattern = DiaryPath(L"diary*");
+    if (pattern.empty()) return false;
+    WIN32_FIND_DATAW found;
+    HANDLE search = FindFirstFileW(pattern.c_str(), &found);
+    if (search == INVALID_HANDLE_VALUE) {
+        const DWORD error = GetLastError();
+        return error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND;
+    }
+    bool ok = true;
+    do {
+        if (!(found.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY))
+            ok = DeleteFileW(DiaryPath(found.cFileName).c_str()) && ok;
+    } while (FindNextFileW(search, &found));
+    FindClose(search);
+    return ok;
 }
 
 void SelectDay(int index) {
@@ -109,8 +181,17 @@ void DrawRanking(Canvas &c) {
     c.Label(38, 73, 310, Tr(L"Key frequency", L"Частота нажатий"), 18, ink, FW_BOLD);
     c.Label(340, 75, 222, Tr(L"Total   ", L"Всего   ") + Number(total), 15, muted, FW_SEMIBOLD, DT_RIGHT);
     if (!count) {
-        c.Label(35, 245, 530, Tr(L"No presses in this group", L"В этой группе пока нет нажатий"),
-                16, muted, FW_NORMAL, DT_CENTER);
+        if (cat_stats_ranking_ready(stats, selectedDate)) {
+            c.Label(35, 245, 530, Tr(L"No presses in this group", L"В этой группе пока нет нажатий"),
+                    16, muted, FW_NORMAL, DT_CENTER);
+        } else { // see CAT_STATS_RANKING_MIN
+            const auto n = std::to_wstring(CAT_STATS_RANKING_MIN);
+            c.Label(35, 232, 530, ru ? L"Рейтинг появится, когда за день набрано " + n + L" символов,"
+                                     : L"The ranking appears after " + n + L" characters typed in a day,",
+                    16, muted, FW_NORMAL, DT_CENTER);
+            c.Label(35, 258, 530, Tr(L"so that it cannot give a password away.", L"чтобы по нему нельзя было узнать пароль."),
+                    16, muted, FW_NORMAL, DT_CENTER);
+        }
     }
     int columns = std::max(2, (count + 11) / 12);
     int width = 532 / columns;
@@ -132,9 +213,10 @@ void DrawReport(Canvas &c) {
     DrawIconEx(c.dc, c.X(20), c.Y(14), catIcon, c.X(34), c.Y(34), 0, nullptr, DI_NORMAL);
     c.Label(63, 17, 185, Tr(L"Cat diary", L"Дневник котика"), 20, ink, FW_BOLD);
     SetViewportOrgEx(c.dc, 0, c.Y(40), nullptr);
-    const auto hint = group ? Tr(L"Base labels without modifiers", L"По раскладке без модификаторов")
-                            : Tr(L"Local counts only. No typed text.", L"Только локальные счётчики, без текста");
-    c.Label(136, 490, 310, storageError ? Tr(L"Cannot save history", L"Ошибка сохранения") : hint,
+    const auto hint = !enabled ? Tr(L"The diary is off, nothing is counted", L"Дневник выключен, ничего не считается")
+                      : group ? Tr(L"Base labels without modifiers", L"По раскладке без модификаторов")
+                              : Tr(L"Local counts only. No typed text.", L"Только локальные счётчики, без текста");
+    c.Label(156, 490, 286, storageError ? Tr(L"Cannot read or save the history", L"Не удаётся прочитать или сохранить историю") : hint,
             13, muted, FW_NORMAL, DT_CENTER);
     if (group) {
         DrawRanking(c);
@@ -212,20 +294,34 @@ void Paint(HWND hwnd) {
     EndPaint(hwnd, &ps);
 }
 
+bool AgreesToDiary(HWND hwnd) {
+    const auto n = std::to_wstring(CAT_STATS_RANKING_MIN);
+    const std::wstring text =
+        ru ? L"Котик будет считать нажатия, клики, прокрутки и поглаживания за каждый день. Хранятся только итоги, "
+             L"в файле на этом компьютере; ни текста, ни порядка нажатий в них нет.\n\n"
+             L"Символы паролей тоже попадают в общий счёт, поэтому рейтинг клавиш появляется и сохраняется, "
+             L"только когда за день набрано " + n + L" символов.\n\nВести дневник?"
+           : L"The cat will count key presses, clicks, scrolls and head pats for every day. Only the totals are "
+             L"stored, in a file on this computer; the text and the order of the keys are not.\n\n"
+             L"Characters of passwords get into the totals too, so the key ranking appears and is saved only after " +
+             n + L" characters typed in a day.\n\nKeep a diary?";
+    return MessageBoxW(hwnd, text.c_str(), Tr(L"Cat diary", L"Дневник котика"), MB_YESNO | MB_ICONQUESTION) == IDYES;
+}
+
 INT_PTR CALLBACK StatsDialog(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
     switch (msg) {
     case WM_INITDIALOG:
         window = hwnd;
-        SetWindowTextW(hwnd, Tr(L"Daily statistics", L"Статистика по дням"));
+        SetWindowTextW(hwnd, Tr(L"Cat diary", L"Дневник котика"));
         SendMessageW(hwnd, WM_SETICON, ICON_BIG, reinterpret_cast<LPARAM>(catIcon));
         SetDlgItemTextW(hwnd, IDC_TODAY, Tr(L"Today", L"Сегодня"));
         SetDlgItemTextW(hwnd, IDC_OVERVIEW, Tr(L"Overview", L"Обзор"));
         SetDlgItemTextW(hwnd, IDC_LETTERS, Tr(L"Letters", L"Буквы"));
         SetDlgItemTextW(hwnd, IDC_SYMBOLS, Tr(L"Digits and symbols", L"Цифры и знаки"));
         SetDlgItemTextW(hwnd, IDC_CONTROLS, Tr(L"Special keys", L"Служебные"));
-        SetDlgItemTextW(hwnd, IDC_PAUSE, Tr(L"Pause", L"На паузе"));
+        SetDlgItemTextW(hwnd, IDC_ENABLED, Tr(L"Keep the diary", L"Вести дневник"));
         SetDlgItemTextW(hwnd, IDC_CLEAR, Tr(L"Clear history…", L"Очистить…"));
-        CheckDlgButton(hwnd, IDC_PAUSE, paused ? BST_CHECKED : BST_UNCHECKED);
+        CheckDlgButton(hwnd, IDC_ENABLED, enabled ? BST_CHECKED : BST_UNCHECKED);
         group = 0;
         CheckRadioButton(hwnd, IDC_OVERVIEW, IDC_CONTROLS, IDC_OVERVIEW);
         LoadDates();
@@ -238,20 +334,26 @@ INT_PTR CALLBACK StatsDialog(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) 
             return TRUE;
         }
         switch (LOWORD(wParam)) {
-        case IDC_PAUSE:
-            paused = IsDlgButtonChecked(hwnd, IDC_PAUSE) == BST_CHECKED;
-            cat_stats_set_paused(stats, paused);
-            RegSetKeyValueW(HKEY_CURRENT_USER, kPath, kPaused, REG_DWORD, &paused, sizeof(paused));
+        case IDC_ENABLED: {
+            DWORD on = IsDlgButtonChecked(hwnd, IDC_ENABLED) == BST_CHECKED;
+            if (on && !AgreesToDiary(hwnd)) {
+                CheckDlgButton(hwnd, IDC_ENABLED, BST_UNCHECKED);
+                break;
+            }
+            enabled = on;
+            cat_stats_set_enabled(stats, enabled);
+            RegSetKeyValueW(HKEY_CURRENT_USER, kPath, kEnabled, REG_DWORD, &enabled, sizeof(enabled));
             SaveStatistics();
+            InvalidateRect(hwnd, nullptr, FALSE);
             break;
+        }
         case IDC_CLEAR:
             if (MessageBoxW(hwnd, Tr(L"Delete statistics for all days? This cannot be undone.",
                                     L"Удалить статистику за все дни? Восстановить её не получится."),
                             Tr(L"Clear history", L"Очистка истории"), MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) == IDYES) {
-                LSTATUS status = RegDeleteKeyValueW(HKEY_CURRENT_USER, kPath, kHistory);
-                if (status == ERROR_SUCCESS || status == ERROR_FILE_NOT_FOUND) {
+                if (DeleteDiary()) {
                     cat_stats_clear(stats);
-                    storageError = false;
+                    locked = storageError = false;
                     LoadDates();
                 } else {
                     MessageBoxW(hwnd, Tr(L"Cannot delete history", L"Не удалось удалить историю"),
@@ -301,7 +403,7 @@ INT_PTR CALLBACK StatsDialog(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) 
         InvalidateRect(hwnd, nullptr, FALSE);
         return TRUE;
     case WM_CTLCOLORSTATIC:
-        if (reinterpret_cast<HWND>(lParam) == GetDlgItem(hwnd, IDC_PAUSE)) {
+        if (reinterpret_cast<HWND>(lParam) == GetDlgItem(hwnd, IDC_ENABLED)) {
             HDC dc = reinterpret_cast<HDC>(wParam);
             SetBkColor(dc, paper);
             SetDCBrushColor(dc, paper);
@@ -323,24 +425,24 @@ INT_PTR CALLBACK StatsDialog(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) 
 
 void StartStatistics(CatState *cat) {
     stats = cat_stats_start(cat);
-    DWORD length = sizeof(paused);
-    RegGetValueW(HKEY_CURRENT_USER, kPath, kPaused, RRF_RT_REG_DWORD, nullptr, &paused, &length);
-    cat_stats_set_paused(stats, paused);
-    DWORD size = 0;
-    if (RegGetValueW(HKEY_CURRENT_USER, kPath, kHistory, RRF_RT_REG_BINARY, nullptr, nullptr, &size) == ERROR_SUCCESS
-        && size && size <= 64 * 1024 * 1024) {
-        std::vector<BYTE> bytes(size);
-        if (RegGetValueW(HKEY_CURRENT_USER, kPath, kHistory, RRF_RT_REG_BINARY, nullptr, bytes.data(), &size) == ERROR_SUCCESS)
-            cat_stats_restore(stats, bytes.data(), size);
-    }
+    DWORD length = sizeof(enabled);
+    if (RegGetValueW(HKEY_CURRENT_USER, kPath, kEnabled, RRF_RT_REG_DWORD, nullptr, &enabled, &length) != ERROR_SUCCESS)
+        enabled = 0;
+    cat_stats_set_enabled(stats, enabled);
+    std::vector<BYTE> bytes;
+    const Load result = ReadDiary(&bytes);
+    if (result == Load::None) return;
+    if (result == Load::Ok && cat_stats_restore(stats, bytes.data(), bytes.size())) return;
+    // A file that cannot be understood is kept aside, never overwritten.
+    locked = storageError = result == Load::Failed || !SetDiaryAside();
 }
 
 void SaveStatistics() {
-    if (!cat_stats_dirty(stats)) return;
+    if (locked || !cat_stats_dirty(stats)) return;
     size_t size;
-    const auto *bytes = cat_stats_data(stats, &size);
-    storageError = RegSetKeyValueW(HKEY_CURRENT_USER, kPath, kHistory, REG_BINARY, bytes,
-                                   static_cast<DWORD>(size)) != ERROR_SUCCESS;
+    const void *bytes = cat_stats_data(stats, &size);
+    if (!bytes) return;
+    storageError = !WriteDiary(bytes, size);
     if (!storageError) cat_stats_saved(stats);
 }
 

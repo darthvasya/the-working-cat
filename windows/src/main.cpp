@@ -757,7 +757,7 @@ void ShowMenu() {
     AppendMenuW(keyboardMenu, MF_STRING | (g.fullKeyboard ? MF_CHECKED : MF_UNCHECKED), kCmdKeyboardFull,
                 Text(L"Full", L"Полная"));
     HMENU menu = CreatePopupMenu();
-    AppendMenuW(menu, MF_STRING, kCmdStatistics, Text(L"Daily statistics…", L"Статистика по дням…"));
+    AppendMenuW(menu, MF_STRING, kCmdStatistics, Text(L"Cat diary…", L"Дневник котика…"));
     AppendMenuW(menu, MF_STRING, kCmdRandomCat, Text(L"Random cat", L"Случайный котик"));
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(sizeMenu), Text(L"Size", L"Размер"));
@@ -956,7 +956,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
     AddTrayIcon();
 
     StartStatistics(g.cat);
-    SetTimer(g.hwnd, kStatsTimer, 30000, nullptr);
+    SetTimer(g.hwnd, kStatsTimer, 5 * 60 * 1000, nullptr);
     g.keyboardHook = SetWindowsHookExW(WH_KEYBOARD_LL, KeyboardHook, instance, 0);
     g.mouseHook = SetWindowsHookExW(WH_MOUSE_LL, MouseHook, instance, 0);
     cat_set_keyboard_blocked(g.cat, g.keyboardHook ? 0 : 1);

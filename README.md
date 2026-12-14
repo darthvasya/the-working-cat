@@ -79,11 +79,11 @@ Windows.
 
 ## Cat diary
 
-Right-click the cat or use its tray / menu bar icon and choose **Daily
-statistics…**. Pick a day with the arrows or the date list. Hover over the
+Right-click the cat or use its tray / menu bar icon, choose **Cat diary…** and
+tick **Keep the diary**: nothing is counted until you do. Pick a day with the arrows or the date list. Hover over the
 hourly chart to see key presses and clicks. The diary also shows each paw's
-share of typing, your best minute, mouse buttons, scroll events and head pats.
-An active minute contains at least one of these actions. The longest run
+share of typing, your best minute, mouse buttons, scrolls and head pats.
+A swipe on a trackpad is one scroll. An active minute contains at least one of these actions. The longest run
 counts consecutive active minutes.
 
 The other tabs rank letters (English and Russian), digits and symbols, and
@@ -91,11 +91,15 @@ special keys for that day. These are the cat's base key labels in the current
 layout, without modifiers. Holding a key counts once. Unknown labels are
 grouped under OTHER.
 
-Counting starts when this version runs. Only local totals and activity
-markers are kept, with no typed text or sequence of keys. Counts per key are
-daily only. You can pause counting or clear all days in the diary. History
-is stored in the user's settings (Windows registry or macOS UserDefaults)
-and saved every 30 seconds and on normal exit.
+Only local totals and activity markers are kept, with no typed text or
+sequence of keys. Characters typed into password fields can get into the totals
+too, so a day's rankings are shown and saved only after 200 letters, digits and
+symbols typed that day. You can stop counting or clear all days in the diary.
+
+The history is a file on your computer, saved every five minutes and on exit:
+`~/Library/Application Support/WorkingCat/diary.bin` on macOS and
+`%LOCALAPPDATA%\TheWorkingCat\diary.bin` on Windows. If the cat cannot read
+it, it sets the file aside next to the new one instead of overwriting it.
 
 ## How it behaves
 

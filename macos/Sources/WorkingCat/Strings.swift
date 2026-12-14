@@ -1,3 +1,4 @@
+import CatCore
 import Foundation
 
 /// UI strings: Russian when the system prefers Russian, English otherwise.
@@ -5,7 +6,25 @@ enum Strings {
     private static let russian = Locale.preferredLanguages.first?.hasPrefix("ru") ?? false
     static func pick(_ en: String, _ ru: String) -> String { russian ? ru : en }
 
-    static let statistics = pick("Daily Statistics", "Статистика по дням")
+    static let statistics = pick("Cat Diary", "Дневник котика")
+    static let diaryConsent = pick(
+        """
+        The cat will count key presses, clicks, scrolls and head pats for every day. \
+        Only the totals are stored, in a file on this computer; the text and the order of the keys are not.
+
+        Characters of passwords can get into the totals too, so the key ranking appears and is saved \
+        only after \(CAT_STATS_RANKING_MIN) characters typed in a day.
+        """,
+        """
+        Котик будет считать нажатия, клики, прокрутки и поглаживания за каждый день. \
+        Хранятся только итоги, в файле на этом компьютере; ни текста, ни порядка нажатий в них нет.
+
+        Символы паролей тоже могут попасть в общий счёт, поэтому рейтинг клавиш появляется и сохраняется, \
+        только когда за день набрано \(CAT_STATS_RANKING_MIN) символов.
+        """)
+    static let rankingNotReady = pick(
+        "The ranking appears after \(CAT_STATS_RANKING_MIN) characters typed in a day,\nso that it cannot give a password away.",
+        "Рейтинг появится, когда за день набрано \(CAT_STATS_RANKING_MIN) символов,\nчтобы по нему нельзя было узнать пароль.")
 
     static let size = pick("Size", "Размер")
     static let alwaysOnTop = pick("Always on Top", "Поверх всех окон")

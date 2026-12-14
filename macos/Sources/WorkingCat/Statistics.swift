@@ -2,36 +2,117 @@ import AppKit
 import SwiftUI
 import CatCore
 
-private let storageKey = "dailyStatsV1"
-private let pauseKey = "statsPaused"
+/// Counting is off until the user turns the diary on.
+private let enabledKey = "statsEnabled"
+
+/// The history file: ~/Library/Application Support/WorkingCat/diary.bin.
+/// A file that cannot be understood is kept as "diary-damaged-….bin", never overwritten.
+private struct DiaryFile {
+    let folder: URL
+    var url: URL { folder.appendingPathComponent("diary.bin") }
+
+    init() {
+        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        folder = support.appendingPathComponent("WorkingCat", isDirectory: true)
+    }
+
+    /// nil when there is no file yet.
+    func read() throws -> Data? {
+        do {
+            return try Data(contentsOf: url)
+        } catch CocoaError.fileReadNoSuchFile {
+            return nil
+        }
+    }
+
+    func write(_ data: Data) throws {
+        let files = FileManager.default
+        try files.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        try data.write(to: url, options: .atomic)
+        try files.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+    }
+
+    func setAside() throws {
+        let format = DateFormatter()
+        format.locale = Locale(identifier: "en_US_POSIX")
+        format.dateFormat = "yyyyMMdd-HHmmss"
+        let name = "diary-damaged-\(format.string(from: Date())).bin"
+        try FileManager.default.moveItem(at: url, to: folder.appendingPathComponent(name))
+    }
+
+    /// Everything about the diary, the files set aside too.
+    func deleteAll() throws {
+        let files = FileManager.default
+        guard files.fileExists(atPath: folder.path) else { return }
+        for name in try files.contentsOfDirectory(atPath: folder.path) where name.hasPrefix("diary") {
+            try files.removeItem(at: folder.appendingPathComponent(name))
+        }
+    }
+}
 
 @MainActor
-final class Statistics: NSObject, NSWindowDelegate {
-    private let stats: OpaquePointer
+final class Statistics: NSObject, NSWindowDelegate, ObservableObject {
+    fileprivate let stats: OpaquePointer
+    private let file = DiaryFile()
     private var window: NSWindow?
+    /// The old history can be neither read nor set aside: do not write over it.
+    private var locked = false
+    @Published fileprivate var storageError = false
+    @Published fileprivate private(set) var enabled = UserDefaults.standard.bool(forKey: enabledKey)
 
     init(cat: OpaquePointer) {
         stats = cat_stats_start(cat)
         super.init()
-        cat_stats_set_paused(stats, UserDefaults.standard.bool(forKey: pauseKey) ? 1 : 0)
-        if let data = UserDefaults.standard.data(forKey: storageKey) {
-            _ = data.withUnsafeBytes { cat_stats_restore(stats, $0.baseAddress, $0.count) }
-        }
-        let timer = Timer(timeInterval: 30, target: self, selector: #selector(save), userInfo: nil, repeats: true)
+        load()
+        cat_stats_set_enabled(stats, enabled ? 1 : 0)
+        let timer = Timer(timeInterval: 300, target: self, selector: #selector(save), userInfo: nil, repeats: true)
         RunLoop.main.add(timer, forMode: .common)
     }
 
+    private func load() {
+        do {
+            guard let data = try file.read() else { return }
+            if data.withUnsafeBytes({ cat_stats_restore(stats, $0.baseAddress, $0.count) }) == 0 { try file.setAside() }
+        } catch {
+            locked = true
+            storageError = true
+        }
+    }
+
     @objc func save() {
-        guard cat_stats_dirty(stats) != 0 else { return }
+        guard !locked, cat_stats_dirty(stats) != 0 else { return }
         var size = 0
         guard let bytes = cat_stats_data(stats, &size) else { return }
-        UserDefaults.standard.set(Data(bytes: bytes, count: size), forKey: storageKey)
-        cat_stats_saved(stats)
+        do {
+            try file.write(Data(bytes: bytes, count: size))
+            cat_stats_saved(stats)
+            storageError = false
+        } catch {
+            storageError = true
+        }
+    }
+
+    fileprivate func setEnabled(_ on: Bool) {
+        enabled = on
+        UserDefaults.standard.set(on, forKey: enabledKey)
+        cat_stats_set_enabled(stats, on ? 1 : 0)
+        save()
+    }
+
+    fileprivate func clear() {
+        do {
+            try file.deleteAll()
+            cat_stats_clear(stats)
+            locked = false
+            storageError = false
+        } catch {
+            storageError = true
+        }
     }
 
     func show() {
         if window == nil {
-            let panel = NSWindow(contentViewController: NSHostingController(rootView: Diary(stats: stats)))
+            let panel = NSWindow(contentViewController: NSHostingController(rootView: Diary(diary: self, state: DiaryState())))
             panel.title = Strings.statistics
             panel.styleMask = [.titled, .closable, .miniaturizable]
             panel.isReleasedWhenClosed = false
@@ -49,21 +130,42 @@ final class Statistics: NSObject, NSWindowDelegate {
     }
 }
 
+/// What the window shows. A plain object instead of @State, which is a macro in
+/// the newest SDKs and cannot be built without full Xcode.
+@MainActor
+private final class DiaryState: ObservableObject {
+    @Published var dates: [Int32] = []
+    @Published var date: Int32 = cat_stats_today()
+    @Published var group = 0
+    @Published var report = CatReport()
+    @Published var hover: Int?
+    @Published var ranks: [CatKeyCount] = []
+    @Published var confirmingStart = false
+    @Published var confirmingClear = false
+}
+
 private struct Diary: View {
-    let stats: OpaquePointer
-    @State private var dates: [Int32] = []
-    @State private var date: Int32 = cat_stats_today()
-    @State private var group = 0
-    @State private var report = CatReport()
-    @State private var hover: Int?
-    @State private var ranks: [CatKeyCount] = []
-    @State private var confirmingClear = false
-    @AppStorage(pauseKey) private var paused = false
+    @ObservedObject var diary: Statistics
+    @ObservedObject var state: DiaryState
+    private var dates: [Int32] { state.dates }
+    private var date: Int32 { state.date }
+    private var group: Int { state.group }
+    private var report: CatReport { state.report }
+    private var hover: Int? { state.hover }
+    private var ranks: [CatKeyCount] { state.ranks }
+    private var stats: OpaquePointer { diary.stats }
     private let tr = Strings.pick
     private let ginger = Color(red: 0.95, green: 0.54, blue: 0.26)
     private let teal = Color(red: 0.14, green: 0.62, blue: 0.59)
 
     private var index: Int { dates.firstIndex(of: date) ?? 0 }
+
+    private var hint: String {
+        if diary.storageError { return tr("Cannot read or save the history", "Не удаётся прочитать или сохранить историю") }
+        if !diary.enabled { return tr("The diary is off, nothing is counted", "Дневник выключен, ничего не считается") }
+        return group == 0 ? tr("Local counts only. No typed text.", "Только локальные счётчики, без текста")
+                          : tr("Base labels without modifiers", "По раскладке без модификаторов")
+    }
 
     private func refresh() {
         if dates.first != cat_stats_today() {
@@ -73,14 +175,14 @@ private struct Diary: View {
                 days.append(next)
                 next = cat_stats_date(stats, Int32(days.count))
             }
-            if date == dates.first || !days.contains(date) { date = days[0] }
-            dates = days
+            if date == dates.first || !days.contains(date) { state.date = days[0] }
+            state.dates = days
         }
-        report = cat_stats_report(stats, date)
+        state.report = cat_stats_report(stats, date)
         if group != 0 {
             var entries = Array(repeating: CatKeyCount(), count: Int(CAT_STATS_MAX_RANKS))
             let n = cat_stats_ranking(stats, date, Int32(group), &entries)
-            ranks = Array(entries.prefix(Int(n)))
+            state.ranks = Array(entries.prefix(Int(n)))
         }
     }
 
@@ -90,16 +192,16 @@ private struct Diary: View {
                 Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 34, height: 34)
                 Text(tr("Cat diary", "Дневник котика")).font(.title2.bold())
                 Spacer()
-                Button("‹") { date = dates[index + 1] }.disabled(index + 1 >= dates.count)
-                Picker("", selection: $date) {
+                Button("‹") { state.date = dates[index + 1] }.disabled(index + 1 >= dates.count)
+                Picker("", selection: $state.date) {
                     ForEach(dates, id: \.self) { d in
                         Text(String(format: "%02d.%02d.%04d", d % 100, d / 100 % 100, d / 10000)).tag(d)
                     }
                 }.labelsHidden().frame(width: 140)
-                Button("›") { date = dates[index - 1] }.disabled(index == 0)
-                Button(tr("Today", "Сегодня")) { date = cat_stats_today() }.disabled(index == 0)
+                Button("›") { state.date = dates[index - 1] }.disabled(index == 0)
+                Button(tr("Today", "Сегодня")) { state.date = cat_stats_today() }.disabled(index == 0)
             }
-            Picker("", selection: $group) {
+            Picker("", selection: $state.group) {
                 Text(tr("Overview", "Обзор")).tag(0)
                 Text(tr("Letters", "Буквы")).tag(1)
                 Text(tr("Digits and symbols", "Цифры и знаки")).tag(2)
@@ -111,23 +213,26 @@ private struct Diary: View {
                 ranking
             }
             HStack {
-                Toggle(tr("Pause", "На паузе"), isOn: $paused)
-                    .onChange(of: paused) { cat_stats_set_paused(stats, $0 ? 1 : 0) }
+                Toggle(tr("Keep the diary", "Вести дневник"), isOn: Binding(
+                    get: { diary.enabled },
+                    set: { if $0 { state.confirmingStart = true } else { diary.setEnabled(false) } }))
+                    .alert(tr("Keep a diary?", "Вести дневник?"), isPresented: $state.confirmingStart) {
+                        Button(tr("Cancel", "Отмена"), role: .cancel) {}
+                        Button(tr("Keep", "Вести")) { diary.setEnabled(true) }
+                    } message: {
+                        Text(Strings.diaryConsent)
+                    }
                 Spacer()
-                Text(group == 0
-                     ? tr("Local counts only. No typed text.", "Только локальные счётчики, без текста")
-                     : tr("Base labels without modifiers", "По раскладке без модификаторов"))
-                    .font(.caption).foregroundColor(.secondary)
+                Text(hint).font(.caption).foregroundColor(.secondary)
                 Spacer()
-                Button(tr("Clear history…", "Очистить…")) { confirmingClear = true }
+                Button(tr("Clear history…", "Очистить…")) { state.confirmingClear = true }
                     .alert(tr("Delete statistics for all days?", "Удалить статистику за все дни?"),
-                           isPresented: $confirmingClear) {
+                           isPresented: $state.confirmingClear) {
                         Button(tr("Cancel", "Отмена"), role: .cancel) {}
                         Button(tr("Delete", "Удалить"), role: .destructive) {
-                            UserDefaults.standard.removeObject(forKey: storageKey)
-                            cat_stats_clear(stats)
-                            dates = []
-                            date = cat_stats_today()
+                            diary.clear()
+                            state.dates = []
+                            state.date = cat_stats_today()
                             refresh()
                         }
                     }
@@ -136,7 +241,7 @@ private struct Diary: View {
         .padding(20).frame(width: 620, height: 565)
         .onAppear { refresh() }
         .onChange(of: date) { _ in refresh() }
-        .onChange(of: group) { _ in hover = nil; refresh() }
+        .onChange(of: group) { _ in state.hover = nil; refresh() }
         .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { _ in
             if index == 0 || dates.first != cat_stats_today() { refresh() }
         }
@@ -213,7 +318,7 @@ private struct Diary: View {
         .background(hover == h ? Color.secondary.opacity(0.12) : .clear)
         .contentShape(Rectangle())
         .onHover { inside in
-            if inside { hover = h } else if hover == h { hover = nil }
+            if inside { state.hover = h } else if hover == h { state.hover = nil }
         }
     }
 
@@ -247,7 +352,9 @@ private struct Diary: View {
             row(tr("Key frequency", "Частота нажатий"), tr("Total  ", "Всего  ") + total.formatted())
             if ranks.isEmpty {
                 Spacer()
-                Text(tr("No presses in this group", "В этой группе пока нет нажатий"))
+                Text(cat_stats_ranking_ready(stats, date) == 0 ? Strings.rankingNotReady
+                     : tr("No presses in this group", "В этой группе пока нет нажатий"))
+                    .multilineTextAlignment(.center)
                 Spacer()
             } else {
                 ScrollView {

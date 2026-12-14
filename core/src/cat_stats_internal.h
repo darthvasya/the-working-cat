@@ -6,7 +6,7 @@ typedef enum {
 
 typedef struct CatDay CatDay;
 struct CatStats {
-    CatDay *days;
+    CatDay *days, *snapshot;
     int count, dirty, enabled;
 };
 

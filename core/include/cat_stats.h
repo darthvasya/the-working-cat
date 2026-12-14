@@ -21,9 +21,11 @@ typedef struct {
     CatHour hours[24];
 } CatReport;
 
-/* Attach once before processing input. The cat owns the returned history. */
+/* Attach once before processing input. The cat owns the returned history.
+   Nothing is counted until cat_stats_set_enabled(stats, 1): the apps call it
+   only after the user has agreed to keep the diary. */
 CatStats *cat_stats_start(CatState *cat);
-void cat_stats_set_paused(CatStats *stats, int paused);
+void cat_stats_set_enabled(CatStats *stats, int enabled);
 void cat_stats_clear(CatStats *stats);
 
 /* Local YYYYMMDD, newest first. Today is always available, even before
@@ -42,15 +44,25 @@ typedef struct {
     uint32_t count;
 } CatKeyCount;
 
+/* Keys typed into password fields are counted too, and on a quiet day a ranking
+   would give away which characters a password has. So a day has no rankings,
+   neither here nor in the snapshot, until this many letters, digits and symbols
+   have been typed. */
+#define CAT_STATS_RANKING_MIN 200
+int cat_stats_ranking_ready(const CatStats *stats, int date);
+
 /* Fill up to CAT_STATS_MAX_RANKS entries in descending order. Labels point
-   to constants, never to user input. */
+   to constants, never to user input. Empty until the ranking is ready. */
 int cat_stats_ranking(const CatStats *stats, int date, int group, CatKeyCount *out);
 
 /* Opaque, versioned snapshot. Copy it before processing further input.
-   Call saved only after successfully writing it to local storage. */
+   Call saved only after successfully writing it to local storage.
+   cat_stats_restore returns 0 for damaged data or an unknown version: keep
+   such a file aside instead of overwriting it. cat_stats_data returns NULL
+   when there is nothing to save or no memory. */
 int cat_stats_restore(CatStats *stats, const void *bytes, size_t size);
 int cat_stats_dirty(const CatStats *stats);
-const void *cat_stats_data(const CatStats *stats, size_t *size);
+const void *cat_stats_data(CatStats *stats, size_t *size);
 void cat_stats_saved(CatStats *stats);
 
 #ifdef __cplusplus

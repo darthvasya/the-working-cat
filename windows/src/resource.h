@@ -20,5 +20,5 @@
 #define IDC_LETTERS 306
 #define IDC_SYMBOLS 307
 #define IDC_CONTROLS 308
-#define IDC_PAUSE 309
+#define IDC_ENABLED 309
 #define IDC_CLEAR 310
