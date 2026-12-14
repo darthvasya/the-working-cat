@@ -52,12 +52,14 @@ Windows.
   its tummy, Esc under its left paw (on our right).
 - A simple keyboard (big keys) or a full one with every key of a laptop
   layout, F-keys and arrows included.
-- Takes the mouse only while you use it and soon goes back to the keyboard;
-  for a key on the mouse paw's side it lets go of the mouse for a moment and
-  presses it itself. Its arms have elbows and never stretch longer than they
-  are: the mouse pad sits right next to the keyboard, the cat sits a little
-  towards the mouse and leans towards a far key or mouse. The cat is
-  right-handed; the menu can make it left-handed.
+- Two ways to rest, to choose from: typing, in front of the keyboard's middle
+  with the paws on D and K, or with one paw on the mouse and the other on W
+  (on O for a left-handed cat).
+- While typing is its way, takes the mouse only when you use it and soon goes
+  back to the keyboard. For a key on the mouse paw's side it lets go of the
+  mouse for a moment and presses it itself. Its arms have elbows, and the cat
+  leans towards a far key or mouse. The cat is right-handed; the menu can
+  make it left-handed.
 - The mouse follows the cursor from the cat's side of the desk: move the
   cursor right and the cat moves the mouse to its right. Buttons and wheel
   light up on clicks and scrolling.

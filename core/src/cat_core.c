@@ -223,7 +223,7 @@ static uint32_t whisker_color(void) {
 /* ---------------------------------------------------------------- scene layout */
 
 /* The cat is drawn around x = 40 ("cat coordinates") and shifted so that it sits
-   right behind its keyboard. Its right shoulder is on the viewer's left. */
+   between its resting paws. Its right shoulder is on the viewer's left. */
 #define CAT_CENTER_X 40
 #define TOP 32 /* free rows above the scene for the key bubbles */
 #define SCENE_W 88 /* the scene's own width; the picture is a little wider ... */
@@ -245,6 +245,8 @@ static uint32_t whisker_color(void) {
 /* Where the paws rest: on K (right paw) and D (left paw). */
 #define HOME_ROW CAT_ROW_HOME
 static const float HOME_X[2] = {9.25f, 4.25f};
+/* ... or one paw on the mouse and the other on W (left-handed: on O). */
+static const float GAME_X[2] = {10.0f, 3.0f};
 /* Keys right of this (in key units) belong to the cat's right paw. */
 #define PAW_SPLIT_X 7.5f
 
@@ -257,7 +259,8 @@ static const float HOME_X[2] = {9.25f, 4.25f};
 #define MOUSE_HOLD 1.5      /* default: seconds a paw keeps the mouse after it stops */
 #define GRIP_DISTANCE 3.0f  /* the mouse moves once the paw is this close to it */
 #define REACH 1.3f          /* sideways reach of a paw before the cat leans, in arm segments */
-#define MAX_LEAN 11.0f      /* how far the cat leans towards a far paw */
+#define MAX_REACH 2.4f      /* ... and the furthest it ever goes, in arm segments */
+#define MAX_LEAN 18.0f      /* how far the cat leans towards a far paw */
 #define SLEEP_AFTER 30.0    /* default: seconds without input before the cat dozes off */
 #define PET_AFTERGLOW 0.6   /* seconds the cat keeps smiling after being petted */
 #define MAX_BUBBLES 16
@@ -298,6 +301,7 @@ typedef struct {
     float shoulder_x[2];      /* per paw */
     float shoulder_y;
     int mouse_paw;            /* which paw takes the mouse */
+    int rest;                 /* CAT_REST_* */
 } Layout;
 
 typedef struct {
@@ -348,6 +352,7 @@ typedef struct {
     int no_desk;                  /* the desk is hidden: keyboard and mouse float */
     int desk_length;              /* percent of the usual one */
     int no_pad;                   /* the mouse pad is hidden */
+    int rest;                     /* CAT_REST_* */
     int lean;                     /* the cat leans sideways towards a far paw, pixels */
     uint32_t odd_iris[2];         /* colours of odd eyes */
     uint32_t custom_letter;       /* the custom letter colour */
@@ -398,6 +403,7 @@ struct CatState {
     int outline;
     int figure;
     int no_desk, no_pad, desk_length;
+    int rest;
     double mouse_hold, sleep_after; /* seconds; sleep_after 0 = never */
     float lean;
     uint32_t odd_iris[2];
@@ -1158,6 +1164,8 @@ static void init_tables(void) {
 }
 
 /* Which key slot of the layout a physical key (row, x in key units) lands on. */
+/* On the simple keyboard D and K are the second keys from both ends, like the
+   paws resting on them, and the other letters go along. */
 static int find_key(int full, int row, float x) {
     if (full) {
         int i;
@@ -1173,7 +1181,8 @@ static int find_key(int full, int row, float x) {
     } else {
         int srow = row <= CAT_ROW_TOP ? 0 : row - CAT_ROW_TOP; /* F/digits/QWERTY share a row */
         if (srow < 3) {
-            int col = (int)(x / CAT_KEYBOARD_UNITS * 7.0f);
+            static const float middle[CAT_ROW_SPACE] = {7.5f, 6.25f, 6.5f, 6.75f, 7.25f}; /* of the letters above D..K */
+            int col = (int)floorf(3.5f + (x - middle[row < 0 ? 0 : row]) * 0.7f);
             return srow * 7 + (col < 0 ? 0 : col > 6 ? 6 : col);
         }
         if (x >= 4.25f && x < 9.75f) return 23;
@@ -1194,59 +1203,6 @@ static int desk_pixels(int percent) { return DESK_W * percent / 200 * 2; }
 static void set_picture_width(int no_desk, int desk_length) {
     int extra = (desk_pixels(desk_length) - DESK_W) / 2;
     picture_extra = no_desk || extra < 0 ? 0 : extra;
-}
-
-static Layout make_layout(int left_handed, int full, int figure, int desk_length) {
-    Layout L;
-    int center;
-    L.full = full;
-    L.keyboard.y0 = L.pad.y0 = DEVICE_Y0;
-    L.keyboard.y1 = L.pad.y1 = DEVICE_Y1;
-    /* Right-handed: the keyboard is in front of the cat, the mouse pad right
-       next to it on the cat's right, which is the viewer's left. The cat sits
-       a little towards the mouse, so that its paw does not have to go far. */
-    if (full) {
-        center = 48;
-        L.pad.x0 = 9;
-        L.pad.x1 = 26;
-        L.keyboard.x0 = 28;
-        L.keyboard.x1 = 75;
-        L.keys_w = 44;
-    } else {
-        center = 49;
-        L.pad.x0 = 14;
-        L.pad.x1 = 33;
-        L.keyboard.x0 = 36;
-        L.keyboard.x1 = 68;
-        L.keys_w = 29;
-    }
-    L.cat_ox = center - CAT_CENTER_X;
-    L.mouse_paw = PAW_RIGHT;
-    if (left_handed) { /* everything mirrored */
-        mirror(&L.pad);
-        mirror(&L.keyboard);
-        L.cat_ox = (SCENE_W - center) - CAT_CENTER_X;
-        L.mouse_paw = PAW_LEFT;
-    }
-    /* The desk is centred, but never shorter than what stands on it. */
-    L.desk_x0 = (SCENE_W - desk_pixels(desk_length)) / 2;
-    L.desk_x1 = SCENE_W - 1 - L.desk_x0;
-    if (L.desk_x0 > L.pad.x0 - 2 || L.desk_x0 > L.keyboard.x0 - 2)
-        L.desk_x0 = (L.pad.x0 < L.keyboard.x0 ? L.pad.x0 : L.keyboard.x0) - 2;
-    if (L.desk_x1 < L.pad.x1 + 2 || L.desk_x1 < L.keyboard.x1 + 2)
-        L.desk_x1 = (L.pad.x1 > L.keyboard.x1 ? L.pad.x1 : L.keyboard.x1) + 2;
-    L.shoulder_x[PAW_RIGHT] = CAT_CENTER_X - BODIES[figure].shoulder_dx + L.cat_ox;
-    L.shoulder_x[PAW_LEFT] = CAT_CENTER_X + BODIES[figure].shoulder_dx + L.cat_ox;
-    L.shoulder_y = BODIES[figure].shoulder_y;
-    L.keys_x0 = L.keyboard.x0 + 2;
-    return L;
-}
-
-/* The cat leans sideways: its body and shoulders move, the desk does not. */
-static void apply_lean(Layout *L, int lean) {
-    L->cat_ox += lean;
-    L->shoulder_x[0] += (float)lean;
-    L->shoulder_x[1] += (float)lean;
 }
 
 static const Key *layout_key(const Layout *L, int slot) {
@@ -1271,9 +1227,69 @@ static void key_paw(const Layout *L, int slot, int mode, float *x, float *y) {
     *y = (float)(r.y0 - (mode == PAW_PRESS ? 4 : mode == PAW_HOVER ? 7 : 2));
 }
 
+/* Where a paw rests on the keyboard. */
+static void home_paw(const Layout *L, int paw, float *x, float *y) {
+    if (L->rest == CAT_REST_MOUSE) key_paw(L, find_key(L->full, CAT_ROW_TOP, GAME_X[paw]), PAW_REST, x, y);
+    else key_paw(L, find_key(L->full, HOME_ROW, HOME_X[paw]), PAW_REST, x, y);
+}
+
 static void mouse_home(const Layout *L, float *x, float *travel) {
     *x = (L->pad.x0 + L->pad.x1) * 0.5f;
     *travel = (float)(L->pad.x1 - L->pad.x0 - 12);
+}
+
+static Layout make_layout(int left_handed, int full, int figure, int desk_length, int rest) {
+    Layout L;
+    float a, b, unused;
+    L.full = full;
+    L.keyboard.y0 = L.pad.y0 = DEVICE_Y0;
+    L.keyboard.y1 = L.pad.y1 = DEVICE_Y1;
+    /* Right-handed: the keyboard is in front of the cat, the mouse pad right
+       next to it on the cat's right, which is the viewer's left. */
+    if (full) {
+        L.pad.x0 = 9;
+        L.pad.x1 = 26;
+        L.keyboard.x0 = 28;
+        L.keyboard.x1 = 75;
+        L.keys_w = 44;
+    } else {
+        L.pad.x0 = 14;
+        L.pad.x1 = 33;
+        L.keyboard.x0 = 36;
+        L.keyboard.x1 = 68;
+        L.keys_w = 29;
+    }
+    L.mouse_paw = PAW_RIGHT;
+    if (left_handed) { /* everything mirrored */
+        mirror(&L.pad);
+        mirror(&L.keyboard);
+        L.mouse_paw = PAW_LEFT;
+    }
+    /* The desk is centred, but never shorter than what stands on it. */
+    L.desk_x0 = (SCENE_W - desk_pixels(desk_length)) / 2;
+    L.desk_x1 = SCENE_W - 1 - L.desk_x0;
+    if (L.desk_x0 > L.pad.x0 - 2 || L.desk_x0 > L.keyboard.x0 - 2)
+        L.desk_x0 = (L.pad.x0 < L.keyboard.x0 ? L.pad.x0 : L.keyboard.x0) - 2;
+    if (L.desk_x1 < L.pad.x1 + 2 || L.desk_x1 < L.keyboard.x1 + 2)
+        L.desk_x1 = (L.pad.x1 > L.keyboard.x1 ? L.pad.x1 : L.keyboard.x1) + 2;
+    L.keys_x0 = L.keyboard.x0 + 2;
+    /* The cat sits in the middle between its resting paws. */
+    L.rest = rest;
+    home_paw(&L, 1 - L.mouse_paw, &a, &unused);
+    if (rest == CAT_REST_MOUSE) mouse_home(&L, &b, &unused);
+    else home_paw(&L, L.mouse_paw, &b, &unused);
+    L.cat_ox = (int)floorf((a + b + 1.0f) * 0.5f + 0.5f) - CAT_CENTER_X;
+    L.shoulder_x[PAW_RIGHT] = CAT_CENTER_X - BODIES[figure].shoulder_dx + L.cat_ox;
+    L.shoulder_x[PAW_LEFT] = CAT_CENTER_X + BODIES[figure].shoulder_dx + L.cat_ox;
+    L.shoulder_y = BODIES[figure].shoulder_y;
+    return L;
+}
+
+/* The cat leans sideways: its body and shoulders move, the desk does not. */
+static void apply_lean(Layout *L, int lean) {
+    L->cat_ox += lean;
+    L->shoulder_x[0] += (float)lean;
+    L->shoulder_x[1] += (float)lean;
 }
 
 static void draw_keyboard(Image *dst, Image *layer, const Layout *L, const uint32_t *lit) {
@@ -2104,7 +2120,7 @@ static void toon_bubbles(Smooth *c, const Pose *p, int right) {
 }
 
 static void render_cartoon(const Pose *p, Smooth *c) {
-    Layout L = make_layout(p->left_handed, p->full, p->figure, p->desk_length);
+    Layout L = make_layout(p->left_handed, p->full, p->figure, p->desk_length, p->rest);
     int i;
     apply_lean(&L, p->lean);
     use_colors(p);
@@ -2165,7 +2181,7 @@ static float frand(CatState *c) {
 
 static Layout layout_of(const CatState *c) {
     set_picture_width(c->no_desk, c->desk_length);
-    return make_layout(c->left_handed, c->full_keyboard, c->figure, c->desk_length);
+    return make_layout(c->left_handed, c->full_keyboard, c->figure, c->desk_length, c->rest);
 }
 
 static void approach(float *value, float target, double dt, float speed) {
@@ -2181,6 +2197,9 @@ static int petted(const CatState *c) { return c->petting || c->time < c->pet_unt
 static int mouse_mode(const CatState *c) {
     return !sleeping(c) && !c->petting && (c->time < c->mouse_until || c->buttons[0] || c->buttons[1] || c->buttons[2]);
 }
+
+/* Does the mouse paw belong on the mouse now (using it or resting on it)? */
+static int holds_mouse(const CatState *c) { return c->rest == CAT_REST_MOUSE || mouse_mode(c); }
 
 /* The cat copies the user from its own side of the desk: moving the cursor to
    the right (or up) makes it move its mouse to its right (or away from itself),
@@ -2203,15 +2222,12 @@ static void grip_position(const CatState *c, float *x, float *y) {
     *y = (float)((int)floorf(c->mouse_y + 0.5f) - 3 + (mouse_press(c) ? 1 : 0)); /* toes on the buttons */
 }
 
-static void home_paw(const Layout *L, int paw, float *x, float *y) {
-    key_paw(L, find_key(L->full, HOME_ROW, HOME_X[paw]), PAW_REST, x, y);
-}
-
 static void snap_to_layout(CatState *c) {
     Layout L = layout_of(c);
     int i;
     mouse_target(c, &L, &c->mouse_x, &c->mouse_y);
     for (i = 0; i < 2; i++) home_paw(&L, i, &c->paws[i].x, &c->paws[i].y);
+    if (c->rest == CAT_REST_MOUSE) grip_position(c, &c->paws[L.mouse_paw].x, &c->paws[L.mouse_paw].y);
     c->gripping = 0;
 }
 
@@ -2224,7 +2240,7 @@ static int choose_paw(const CatState *c, const Layout *L, int row, float x) {
     else paw = x >= PAW_SPLIT_X ? PAW_RIGHT : PAW_LEFT;
     /* The mouse paw also presses its own keys: it leaves the mouse for a moment
        rather than having the other paw reach across the whole keyboard. */
-    if (row == CAT_ROW_SPACE && paw == L->mouse_paw && mouse_mode(c)) paw = 1 - paw; /* thumbs share */
+    if (row == CAT_ROW_SPACE && paw == L->mouse_paw && holds_mouse(c)) paw = 1 - paw; /* thumbs share */
     return paw;
 }
 
@@ -2249,6 +2265,7 @@ static void make_pose(const CatState *c, Pose *p) {
     p->no_desk = c->no_desk;
     p->desk_length = c->desk_length;
     p->no_pad = c->no_pad;
+    p->rest = c->rest;
     p->lean = (int)floorf(c->lean + 0.5f);
     p->odd_iris[0] = c->odd_iris[0];
     p->odd_iris[1] = c->odd_iris[1];
@@ -2316,7 +2333,7 @@ static void make_pose(const CatState *c, Pose *p) {
 static void render_pose(const Pose *p, Image *canvas) {
     Image layer;
     int i;
-    Layout L = make_layout(p->left_handed, p->full, p->figure, p->desk_length);
+    Layout L = make_layout(p->left_handed, p->full, p->figure, p->desk_length, p->rest);
     apply_lean(&L, p->lean);
     use_colors(p);
     clear(canvas);
@@ -2566,6 +2583,13 @@ void cat_set_mouse_hold(CatState *c, double seconds) { c->mouse_hold = seconds <
 
 void cat_set_sleep_after(CatState *c, double seconds) { c->sleep_after = seconds > 0.0 ? seconds : 0.0; }
 
+void cat_set_rest(CatState *c, int rest) {
+    rest = rest == CAT_REST_MOUSE ? CAT_REST_MOUSE : CAT_REST_KEYS;
+    if (rest == c->rest) return;
+    c->rest = rest;
+    snap_to_layout(c);
+}
+
 void cat_set_figure(CatState *c, int figure) {
     figure = figure >= 0 && figure < CAT_BODY_COUNT ? figure : CAT_BODY_CLASSIC;
     if (figure == c->figure) return;
@@ -2709,7 +2733,7 @@ void cat_look_at(CatState *c, float dx, float dy) {
 
 int cat_tick(CatState *c, double dt) {
     int i, n, changed;
-    float tx, ty, gx, gy, over, reach_max;
+    float tx, ty, gx, gy, over, reach_max, lean_min, lean_max;
     Layout L = layout_of(c);
     int on_mouse;
     Pose pose;
@@ -2731,8 +2755,9 @@ int cat_tick(CatState *c, double dt) {
         if (c->button_glow[i] > 0.0f) c->button_glow[i] -= (float)dt;
     if (c->wheel_timer > 0.0f) c->wheel_timer -= (float)dt;
 
-    on_mouse = mouse_mode(c);
-    over = 0.0f;
+    on_mouse = holds_mouse(c);
+    lean_min = -1e9f;
+    lean_max = 1e9f;
     reach_max = REACH * BODIES[c->figure].arm_len;
     for (i = 0; i < 2; i++) {
         Paw *paw = &c->paws[i];
@@ -2749,12 +2774,26 @@ int cat_tick(CatState *c, double dt) {
         }
         approach(&paw->x, tx, dt, 28.0f);
         approach(&paw->y, ty, dt, 28.0f);
-        /* how much further than its comfortable reach the paw has to go */
+        /* the lean that brings the paw's target within its comfortable reach */
         reach = tx - L.shoulder_x[i];
-        if (reach > reach_max) over += reach - reach_max;
-        else if (reach < -reach_max) over += reach + reach_max;
+        lean_min = fmaxf(lean_min, reach - reach_max);
+        lean_max = fminf(lean_max, reach + reach_max);
     }
-    /* lean towards a far paw so that arms do not stretch like rubber */
+    /* Lean towards a far paw so that arms do not stretch like rubber, no more
+       than needed; with both paws far apart, stay in the middle between them. */
+    over = lean_min > lean_max ? (lean_min + lean_max) * 0.5f : fminf(fmaxf(0.0f, lean_min), lean_max);
+    if (!mouse_mode(c)) { /* a key out of reach: the paw that only rests on the mouse gives way */
+        const float far = MAX_REACH * BODIES[c->figure].arm_len;
+        const HeldKey *k = latest_key_of(c, 1 - L.mouse_paw);
+        if (k) {
+            float reach;
+            key_paw(&L, find_key(L.full, k->row, k->x), PAW_PRESS, &tx, &ty);
+            reach = tx - L.shoulder_x[1 - L.mouse_paw];
+            over = fminf(fmaxf(over, reach - far), reach + far);
+        }
+        tx = L.shoulder_x[L.mouse_paw] + c->lean;
+        c->paws[L.mouse_paw].x = fminf(fmaxf(c->paws[L.mouse_paw].x, tx - far), tx + far);
+    }
     if (over > MAX_LEAN) over = MAX_LEAN;
     if (over < -MAX_LEAN) over = -MAX_LEAN;
     approach(&c->lean, over, dt, 7.0f);
@@ -2763,7 +2802,7 @@ int cat_tick(CatState *c, double dt) {
     grip_position(c, &gx, &gy);
     c->gripping = on_mouse && fabsf(c->paws[L.mouse_paw].x - gx) < GRIP_DISTANCE &&
                   fabsf(c->paws[L.mouse_paw].y - gy) < GRIP_DISTANCE;
-    if (c->gripping) {
+    if (c->gripping && !c->petting) {
         mouse_target(c, &L, &tx, &ty);
         approach(&c->mouse_x, tx, dt, 25.0f);
         approach(&c->mouse_y, ty, dt, 25.0f);

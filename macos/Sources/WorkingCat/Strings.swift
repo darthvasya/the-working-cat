@@ -81,6 +81,12 @@ enum Strings {
     static func parseNumber(_ text: String) -> Double? {
         Double(text.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: "."))
     }
+    static let rest = pick("Paws at Rest", "Лапки в покое")
+    /// In the order of CAT_REST_*.
+    static func restNames(leftHanded: Bool) -> [String] {
+        let key = leftHanded ? "O" : "W"
+        return [pick("Typing: on D and K", "Печатает: на D и K"), pick("On the Mouse and \(key)", "На мышке и на \(key)")]
+    }
     static let figure = pick("Figure", "Фигура")
     /// In the order of CAT_BODY_*.
     static let figures = [pick("Classic", "Классический"), pick("Chubby", "Пухляш"), pick("Kitten", "Котёнок"),

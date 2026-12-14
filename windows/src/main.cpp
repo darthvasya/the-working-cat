@@ -62,6 +62,7 @@ enum Command : UINT {
     kCmdRandomCat = 242,
     kCmdPad = 243,
     kCmdDeskLength = 244, // fine tuning, starting at the desk's length
+    kCmdRestBase = 246, // + CAT_REST_*
     kCmdTuning = 250,
     kCmdStatistics = 251,
     kCmdStyleBase = 210, // + CAT_STYLE_*
@@ -134,6 +135,7 @@ struct App {
     bool desk = true;
     bool pad = true;
     int deskLength = 100; // percent
+    int rest = CAT_REST_KEYS;
     int mouseHoldMs = 1500;
     int sleepAfterS = 30; // 0 = never
     int style = CAT_STYLE_PIXEL;
@@ -487,6 +489,7 @@ void ApplyCatSettings() {
     cat_set_desk(g.cat, g.desk ? 1 : 0);
     cat_set_desk_length(g.cat, g.deskLength);
     cat_set_pad(g.cat, g.pad ? 1 : 0);
+    cat_set_rest(g.cat, g.rest);
     cat_set_mouse_hold(g.cat, g.mouseHoldMs / 1000.0);
     cat_set_sleep_after(g.cat, static_cast<double>(g.sleepAfterS));
     if (g.hwnd) FitWindow();
@@ -686,6 +689,11 @@ void HandleCommand(UINT command) {
         ApplyCatSettings();
         WriteSetting(L"Desk", g.desk ? 1 : 0);
         Render();
+    } else if (command == kCmdRestBase + CAT_REST_KEYS || command == kCmdRestBase + CAT_REST_MOUSE) {
+        g.rest = static_cast<int>(command - kCmdRestBase);
+        ApplyCatSettings();
+        WriteSetting(L"Rest", static_cast<DWORD>(g.rest));
+        Render();
     } else if (command == kCmdPad) {
         g.pad = !g.pad;
         ApplyCatSettings();
@@ -775,6 +783,12 @@ void ShowMenu() {
     AddColors(AddSubmenu(catMenu, Text(L"Eyes", L"Глаза")), CAT_PART_EYES);
     AddColors(AddSubmenu(catMenu, Text(L"Whiskers", L"Усы")), CAT_PART_WHISKERS);
     AddSeparator(catMenu);
+    HMENU restMenu = AddSubmenu(catMenu, Text(L"Paws at rest", L"Лапки в покое"));
+    AddItem(restMenu, kCmdRestBase + CAT_REST_KEYS, Text(L"Typing: on D and K", L"Печатает: на D и K"),
+            g.rest == CAT_REST_KEYS);
+    AddItem(restMenu, kCmdRestBase + CAT_REST_MOUSE,
+            g.leftHanded ? Text(L"On the mouse and O", L"На мышке и на O") : Text(L"On the mouse and W", L"На мышке и на W"),
+            g.rest == CAT_REST_MOUSE);
     AddItem(catMenu, kCmdLeftHanded, Text(L"Left-handed", L"Левша"), g.leftHanded);
 
     HMENU placeMenu = AddSubmenu(menu, Text(L"Workplace", L"Рабочее место"));
@@ -951,6 +965,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
     g.keyIcons = ReadSetting(L"KeyIcons", 0) != 0;
     g.desk = ReadSetting(L"Desk", 1) != 0;
     g.pad = ReadSetting(L"Pad", 1) != 0;
+    g.rest = ReadSetting(L"Rest", CAT_REST_KEYS) == CAT_REST_MOUSE ? CAT_REST_MOUSE : CAT_REST_KEYS;
     g.deskLength = std::clamp(static_cast<int>(ReadSetting(L"DeskLength", 100)), kDeskLengthMin, kDeskLengthMax);
     g.mouseHoldMs = std::clamp(static_cast<int>(ReadSetting(L"MouseHoldMs", 1500)), 100, 60000);
     g.sleepAfterS = std::clamp(static_cast<int>(ReadSetting(L"SleepAfterS", 30)), 0, 3600);

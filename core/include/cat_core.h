@@ -171,6 +171,11 @@ int cat_picture_width(const CatState *cat);
 /* Show (1, default) or hide (0) the mouse pad. */
 void cat_set_pad(CatState *cat, int shown);
 
+/* Where the paws rest while nothing happens. */
+#define CAT_REST_KEYS 0  /* typing: both on the keyboard, on D and K (default) */
+#define CAT_REST_MOUSE 1 /* one on the mouse, the other on W (left-handed: on O) */
+void cat_set_rest(CatState *cat, int rest);
+
 /* How long the paw keeps the mouse after it stops (seconds, default 1.5). */
 void cat_set_mouse_hold(CatState *cat, double seconds);
 

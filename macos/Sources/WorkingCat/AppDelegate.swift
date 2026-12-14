@@ -256,6 +256,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         cat_set_desk(cat, defaults.object(forKey: "desk") as? Bool ?? true ? 1 : 0)
         cat_set_desk_length(cat, Int32(deskLength))
         cat_set_pad(cat, defaults.object(forKey: "pad") as? Bool ?? true ? 1 : 0)
+        cat_set_rest(cat, Int32(defaults.integer(forKey: "rest")))
         cat_set_mouse_hold(cat, mouseHold)
         cat_set_sleep_after(cat, sleepAfter)
         for part in 0..<Int(CAT_PART_COUNT) {
@@ -302,6 +303,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         addColors(CAT_PART_EYES, to: addSubmenu(Strings.eyes, to: catMenu))
         addColors(CAT_PART_WHISKERS, to: addSubmenu(Strings.whiskers, to: catMenu))
         catMenu.addItem(.separator())
+        addChoices(Strings.restNames(leftHanded: leftHanded), chosen: defaults.integer(forKey: "rest"),
+                   #selector(chooseRest(_:)), to: addSubmenu(Strings.rest, to: catMenu))
         add(Strings.leftHanded, #selector(toggleLeftHanded), on: leftHanded, to: catMenu)
 
         let placeMenu = addSubmenu(Strings.workplace, to: menu)
@@ -471,6 +474,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func togglePad() {
         defaults.set(!(defaults.object(forKey: "pad") as? Bool ?? true), forKey: "pad")
+        applyCatSettings()
+    }
+
+    @objc private func chooseRest(_ sender: NSMenuItem) {
+        defaults.set(sender.tag, forKey: "rest")
         applyCatSettings()
     }
 
