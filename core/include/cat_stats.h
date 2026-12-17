@@ -83,13 +83,19 @@ CatActivity cat_pattern_cell(const CatPatterns *patterns, int index);
 
 /* Six awards per page. Progress is cumulative through the selected end
    date. No separate profile or unlock file survives clearing the diary. */
-#define CAT_AWARD_COUNT 30
+#define CAT_AWARD_SLOTS 6
+#define CAT_AWARD_COUNT 90
+#define CAT_AWARD_PAGES 17
 typedef struct {
     const char *name, *detail;
     uint64_t value, goal;
-    int earned;
+    int earned, collection;
 } CatAward;
 int cat_stats_awards(const CatStats *stats, int through, int russian, CatAward *out);
+/* Page 0 lists the closest locked goals, 1 the latest unlocks. Remaining
+   pages are collections. Supply CAT_AWARD_SLOTS entries in out. */
+const char *cat_award_page_name(int page, int russian);
+int cat_award_page(const CatAward *all, int page, CatAward *out);
 
 /* Logical US/RU keycaps. Only days eligible for the regular ranking count. */
 #define CAT_CAP_MAX 96

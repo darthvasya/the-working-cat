@@ -130,9 +130,12 @@ You can use the arrows to compare years, including leap years.
   Hover a key to compare it with the preceding period when rankings are available.
 - **Patterns** groups keys and clicks by weekday and hour. The busiest
   three-hour block can wrap past midnight. These are totals across the selection.
-- **Awards** shows progress and first unlock dates for 30 achievements in
-  five collections. The selected end date determines how far back in the
-  collection's history you are looking. Clearing history resets the collection.
+- **Awards** tracks 90 achievements across 15 collections. **Up next** lists
+  the six closest locked goals by percentage. **Latest awards** shows the
+  six most recent unlocks. Pick a collection to see all six of its goals.
+  Progress includes every recorded day through the selected end date.
+  Weekly goals count Monday through Sunday. Only streaks require consecutive
+  days or weeks. Clearing history resets the collection.
 - **Wrapped** makes a recap with your current cat. Save it as a PNG locally.
   It omits key names and live key bubbles. Exported images are independent of the diary.
 

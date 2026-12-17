@@ -211,28 +211,38 @@ void View::Patterns(Canvas &c) const {
 }
 
 void View::Awards(Canvas &c, int page) const {
-    CatAward awards[CAT_AWARD_COUNT];
+    CatAward awards[CAT_AWARD_COUNT], visible[CAT_AWARD_SLOTS];
     int n = cat_stats_awards(stats, period.last, ru, awards);
+    int rows = cat_award_page(awards, page, visible);
     c.Label(235, 65, 340, Tr(L"Through ", L"К ") + DateLabel(std::min(period.last,cat_stats_today()), true) +
             L"    ·    " + Number(n) + L" / " + Number(CAT_AWARD_COUNT), 15, muted, FW_SEMIBOLD, DT_RIGHT);
-    const wchar_t *symbols[] = {L"★", L"ϟ", L"◷", L"♫", L"♥"};
-    const COLORREF palette[] = {amber, purple, ocean, purple, amber};
-    const COLORREF fills[] = {peach, lavender, mint, lavender, peach};
-    for (int i = 0; i < 6; ++i) {
-        const auto &a = awards[page*6+i];
+    if (!rows) {
+        c.Box(20, 104, 560, 380, white, 12);
+        c.Label(40, 267, 520, page == 0 ? Tr(L"Collection complete!", L"Коллекция собрана!") :
+                Tr(L"No awards yet", L"Пока нет открытых наград"), 20, purple, FW_BOLD, DT_CENTER);
+        return;
+    }
+    const wchar_t *symbols[] = {L"★", L"ϟ", L"◷", L"♫", L"♥", L"✎", L"▦", L"♪",
+                                L"☀", L"♯", L"◆", L"♥", L"∞", L"◴", L"♛"};
+    const COLORREF palette[] = {amber, purple, ocean};
+    const COLORREF fills[] = {peach, lavender, mint};
+    for (int i = 0; i < rows; ++i) {
+        const auto &a = visible[i];
+        int color = a.collection % 3;
         int x = 20 + i%2*285, y = 104 + i/2*130;
         bool earned = a.earned != 0;
-        COLORREF tone = earned ? palette[page] : muted;
+        COLORREF tone = earned ? palette[color] : muted;
         c.Box(x, y, 275, 120, white, 12);
-        c.Box(x+13, y+12, 31, 31, earned ? fills[page] : line, 16);
-        c.Label(x+13, y+12, 31, earned ? symbols[page] : L"◇", 20, tone, FW_BOLD, DT_CENTER);
+        c.Box(x+13, y+12, 31, 31, earned ? fills[color] : line, 16);
+        c.Label(x+13, y+12, 31, earned ? symbols[a.collection] : L"◇", 20, tone, FW_BOLD, DT_CENTER);
         c.Label(x+53, y+14, 210, Wide(a.name), 16, ink, FW_BOLD);
-        c.Label(x+14, y+47, 250, Wide(a.detail), 13, muted);
+        auto detail = Wide(a.detail);
+        c.Label(x+14, y+47, 250, detail, detail.size() > 32 ? 12 : 13, muted);
         std::wstring value = earned ? Tr(L"Earned  ", L"Открыто  ") + DateLabel(a.earned, true)
                                      : Number(a.value) + L" / " + Number(a.goal);
         c.Label(x+14, y+70, 248, value, 13, tone, FW_SEMIBOLD);
         int percent = static_cast<int>(100.*std::min(a.value,a.goal)/a.goal);
-        c.Label(x+14, y+70, 248, Number(percent)+L"%", 13, tone, FW_SEMIBOLD, DT_RIGHT);
+        c.Label(x+14, y+70, 248, !percent && a.value ? L"<1%" : Number(percent)+L"%", 13, tone, FW_SEMIBOLD, DT_RIGHT);
         c.Box(x+14, y+98, 247, 7, line, 4);
         if (a.value) c.Box(x+14, y+98, earned ? 247 : std::max(2,static_cast<int>(247.*a.value/a.goal)),
                            7, earned ? tone : RGB(177,152,214), 4);

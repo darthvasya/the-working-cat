@@ -246,6 +246,7 @@ static void test_insights(void) {
     assert(awards[0].earned == week.first && awards[8].earned == week.first);
     assert(awards[12].earned == 20250101 && awards[12].value == 3 && !awards[13].earned);
     assert(!awards[18].value && awards[29].value == 2);
+    assert(!awards[54].value && !awards[55].value && !awards[58].value);
     int n = cat_stats_keyboard(s, week, caps);
     for (int i = 0; i < n; ++i) assert(!caps[i].count);
     cat_stats_key_at(s, KEY_LEFT_PAW, "A", week.first, 61);
@@ -263,7 +264,96 @@ static void test_insights(void) {
     cat_destroy(cat);
 }
 
+static void test_award_pages(void) {
+    CatState *cat = cat_create(1);
+    CatStats *s = cat_stats_start(cat);
+    CatAward all[CAT_AWARD_COUNT], page[CAT_AWARD_SLOTS];
+    assert(!cat_stats_awards(s, 20250131, 0, all));
+    assert(!cat_award_page(all, 1, page));
+    assert(!cat_award_page(all, CAT_AWARD_PAGES, page));
+    assert(!cat_award_page(all, -1, page));
+    for (int i = 0; i < CAT_AWARD_PAGES; ++i) {
+        assert(*cat_award_page_name(i, 1) && *cat_award_page_name(i, 0));
+        if (i < 2) continue;
+        assert(cat_award_page(all, i, page) == CAT_AWARD_SLOTS);
+        for (int j = 0; j < CAT_AWARD_SLOTS; ++j) {
+            assert(page[j].collection == i-2);
+            assert(page[j].goal && page[j].name && page[j].detail);
+        }
+    }
+
+    /* A Monday–Sunday week counts once even when it spans two years. */
+    int dates[] = {20241230, 20241231, 20250101, 20250102, 20250103, 20250104, 20250106, 20250120};
+    for (int i = 0; i < 8; ++i) cat_stats_record_at(s, PET, dates[i], 0);
+    cat_stats_awards(s, 20250102, 0, all);
+    assert(all[36].value == 1 && !all[37].value && !all[68].earned);
+    cat_stats_awards(s, 20250120, 1, all);
+    assert(all[36].value == 1 && all[37].value == 1 && all[40].value == 2);
+    assert(all[41].value == 2 && all[68].earned == 20250103 && all[69].value == 6);
+    assert(all[70].value == 3 && all[66].earned == 20250106);
+    int shown = cat_award_page(all, 1, page);
+    assert(shown > 0 && page[0].earned == 20250106);
+    for (int i = 1; i < shown; ++i) assert(page[i].earned && page[i].earned <= page[i-1].earned);
+    assert(cat_award_page(all, 0, page) == CAT_AWARD_SLOTS);
+    for (int i = 0; i < CAT_AWARD_SLOTS; ++i) {
+        assert(!page[i].earned);
+        if (i) assert(page[i-1].value * page[i].goal >= page[i].value * page[i-1].goal);
+    }
+    cat_destroy(cat);
+}
+
+static void test_full_collection(void) {
+    /* Synthetic daily aggregates keep the test fast even for multi-year goals. */
+    CatState *cat = cat_create(1);
+    CatStats *s = cat_stats_start(cat);
+    CatAward all[CAT_AWARD_COUNT], page[CAT_AWARD_SLOTS];
+    const int lengths[] = {31,28,31,30,31,30,31,31,30,31,30,31};
+    for (int year = 2025; year <= 2026; ++year)
+        for (int month = 1; month <= 12; ++month)
+            for (int day = 1; day <= lengths[month-1]; ++day) {
+                int date = year*10000 + month*100 + day;
+                cat_stats_record_at(s, PET, date, 0);
+                CatDay *d = &s->days[s->count-1];
+                for (int h = 0; h < 21; h += 3) {
+                    d->hours[h].keys = 2000;
+                    d->hours[h].clicks = 200;
+                    d->active[h*60/32] = 0xffffffffu;
+                }
+                d->left_paw = 7000;
+                d->left = 1200;
+                d->right = d->middle = 100;
+                d->pets = 5;
+                d->scrolls = 200;
+                d->sprint = 100;
+                d->minute = d->peak_keys = 300;
+                d->five = 1000;
+                d->measured_keys = 14000;
+                d->bands[2] = 140;
+                d->bands[4] = 2;
+                for (int k = 0; k < 59; ++k) d->frequencies[0][k] = 200;
+                for (int k = 0; k < 25; ++k) d->frequencies[1][k] = 20;
+                for (int k = 0; k < 17; ++k) d->frequencies[2][k] = 100;
+            }
+    cat_stats_awards(s, 20250103, 0, all);
+    for (int i = 30; i < CAT_AWARD_COUNT; ++i) assert(!all[i].earned);
+    assert(cat_stats_awards(s, 20261230, 0, all) == CAT_AWARD_COUNT-1);
+    assert(cat_award_page(all, 0, page) == 1 && page[0].goal == 730);
+    assert(cat_stats_awards(s, 20261231, 1, all) == CAT_AWARD_COUNT);
+    assert(!cat_award_page(all, 0, page));
+    assert(all[36].earned == 20250122 && all[38].earned == 20250310);
+    assert(all[88].earned == 20261231 && all[89].earned == 20261125);
+    size_t size;
+    const void *snapshot = cat_stats_data(s, &size);
+    assert(cat_stats_restore(s, snapshot, size));
+    assert(cat_stats_awards(s, 20261231, 0, all) == CAT_AWARD_COUNT);
+    cat_stats_clear(s);
+    assert(!cat_stats_awards(s, 20261231, 0, all));
+    cat_destroy(cat);
+}
+
 int main(void) {
+    test_award_pages();
+    test_full_collection();
     test_insights();
     test_speed();
     test_periods();

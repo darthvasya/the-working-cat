@@ -358,10 +358,11 @@ INT_PTR CALLBACK StatsDialog(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) 
         for (auto label : {Tr(L"Heatmap", L"Карта клавиш"), Tr(L"Letters", L"Буквы"),
                            Tr(L"Digits and symbols", L"Цифры и знаки"), Tr(L"Special keys", L"Служебные")})
             SendDlgItemMessageW(hwnd, IDC_KEY_VIEW, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(label));
-        for (auto label : {Tr(L"Milestones", L"Большой путь"), Tr(L"Speed", L"Скорость"),
-                           Tr(L"Habits", L"Привычки"), Tr(L"Keyboard", L"Клавиатура"),
-                           Tr(L"Mouse & friendship", L"Мышка и дружба")})
+        for (int page = 0; page < CAT_AWARD_PAGES; ++page) {
+            wchar_t label[64] = {};
+            MultiByteToWideChar(CP_UTF8, 0, cat_award_page_name(page, ru), -1, label, 64);
             SendDlgItemMessageW(hwnd, IDC_AWARD_VIEW, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(label));
+        }
         for (int id : {IDC_KEY_VIEW, IDC_AWARD_VIEW})
             SendDlgItemMessageW(hwnd, id, CB_SETCURSEL, 0, 0);
         SetDlgItemTextW(hwnd, IDC_ENABLED, Tr(L"Keep the diary", L"Вести дневник"));

@@ -185,12 +185,14 @@ extension Diary {
 
     private func badge(_ a: CatAward) -> some View {
         let earned = a.earned > 0
-        let icons = ["star.fill", "bolt.fill", "clock.fill", "keyboard", "heart.fill"]
+        let icons = ["star.fill", "bolt.fill", "clock.fill", "keyboard", "heart.fill",
+                     "pencil", "calendar", "music.note", "sun.max.fill", "textformat",
+                     "cursorarrow", "heart.fill", "hands.clap.fill", "timer", "crown.fill"]
         let value = earned ? tr("Earned  ", "Открыто  ") + label(a.earned, year: true) :
             "\(a.value.formatted()) / \(a.goal.formatted())"
         return VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Image(systemName: earned ? icons[state.awardPage] : "lock")
+                Image(systemName: earned ? icons[Int(a.collection)] : "lock")
                     .foregroundColor(earned ? Color.orange : .secondary)
                 Text(String(cString: a.name)).font(.headline)
             }
@@ -204,25 +206,31 @@ extension Diary {
     var awardPage: some View {
         var entries = Array(repeating: CatAward(), count: Int(CAT_AWARD_COUNT))
         let count = cat_stats_awards(stats, period.last, Strings.russian ? 1 : 0, &entries)
-        let offset = 6 * state.awardPage
+        var visible = Array(repeating: CatAward(), count: Int(CAT_AWARD_SLOTS))
+        let shown = Int(cat_award_page(entries, Int32(state.awardPage), &visible))
         return VStack(spacing: 10) {
             HStack {
                 Picker("", selection: $state.awardPage) {
-                    Text(tr("Milestones", "Большой путь")).tag(0)
-                    Text(tr("Speed", "Скорость")).tag(1)
-                    Text(tr("Habits", "Привычки")).tag(2)
-                    Text(tr("Keyboard", "Клавиатура")).tag(3)
-                    Text(tr("Mouse & friendship", "Мышка и дружба")).tag(4)
+                    ForEach(0..<Int(CAT_AWARD_PAGES), id: \.self) { i in
+                        Text(String(cString: cat_award_page_name(Int32(i), Strings.russian ? 1 : 0))).tag(i)
+                    }
                 }.labelsHidden().frame(width: 200)
                 Spacer()
                 Text(tr("Through ", "К ") + label(min(period.last, state.today), year: true) + "   ·   \(count) / \(CAT_AWARD_COUNT)")
             }
-            ForEach(0..<3, id: \.self) { i in
+            if shown == 0 {
+                Spacer()
+                Text(state.awardPage == 0 ? tr("Collection complete!", "Коллекция собрана!") :
+                        tr("No awards yet", "Пока нет открытых наград")).font(.headline)
+            }
+            ForEach(0..<((shown + 1) / 2), id: \.self) { i in
                 HStack(spacing: 10) {
-                    badge(entries[offset + 2*i])
-                    badge(entries[offset + 2*i + 1])
+                    badge(visible[2*i])
+                    if 2*i + 1 < shown { badge(visible[2*i + 1]) }
+                    else { Color.clear.frame(height: 1) }
                 }
             }
+            if shown < 5 { Spacer() }
         }.frame(maxHeight: .infinity)
     }
 
