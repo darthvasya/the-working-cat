@@ -221,7 +221,42 @@ static void test_speed(void) {
     cat_destroy(cat);
 }
 
+static void test_insights(void) {
+    CatState *cat = cat_create(1);
+    CatStats *s = cat_stats_start(cat);
+    CatPeriod week = {CAT_PERIOD_WEEK, 20241230, 20250105};
+    CatPeriod prev = cat_stats_previous_period(week);
+    assert(prev.first == 20241223 && prev.last == 20241229);
+    CatAward awards[CAT_AWARD_COUNT];
+    CatCap caps[CAT_CAP_MAX];
+    for (int i = 0; i < 199; ++i)
+        cat_stats_key_second(s, KEY_LEFT_PAW, i % 2 ? "A" : "Ф", week.first, 3600+i/10);
+    cat_stats_key_at(s, KEY_RIGHT_PAW, "K", 20241231, 0);
+    cat_stats_record_at(s, PET, 20250101, 1);
+    cat_stats_record_at(s, PET, 20250103, 1);
+    assert(cat_stats_awards(s, week.last, 1, awards) > 0);
+    assert(awards[0].earned == week.first && awards[8].earned == week.first);
+    assert(awards[12].earned == 20250101 && awards[12].value == 3 && !awards[13].earned);
+    assert(!awards[18].value && awards[29].value == 2);
+    int n = cat_stats_keyboard(s, week, caps);
+    for (int i = 0; i < n; ++i) assert(!caps[i].count);
+    cat_stats_key_at(s, KEY_LEFT_PAW, "A", week.first, 61);
+    n = cat_stats_keyboard(s, week, caps);
+    uint64_t mapped = 0;
+    for (int i = 0; i < n; ++i) {
+        mapped += caps[i].count;
+        if (!strcmp(caps[i].label, "A")) assert(caps[i].count == 200);
+    }
+    assert(mapped == 200);
+    cat_stats_awards(s, week.first, 0, awards);
+    assert(awards[18].value == 2 && !awards[27].earned);
+    cat_stats_clear(s);
+    assert(!cat_stats_awards(s, week.last, 0, awards));
+    cat_destroy(cat);
+}
+
 int main(void) {
+    test_insights();
     test_speed();
     test_periods();
     test_days();

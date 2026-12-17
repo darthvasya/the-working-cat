@@ -47,7 +47,7 @@ static int year_start(int year) {
     return 365 * y + y / 4 - y / 100 + y / 400;
 }
 
-static int ordinal(int date) {
+int cat_stats_ordinal(int date) {
     static const int offsets[] = {0,31,59,90,120,151,181,212,243,273,304,334};
     int y = date / 10000, m = date / 100 % 100;
     if (m < 1 || m > 12) return -1;
@@ -63,8 +63,18 @@ static int civil_date(int day) {
         else end = mid;
     }
     int first = y * 10000 + 101;
-    while (first % 10000 < 1201 && ordinal(first + 100) <= day) first += 100;
-    return first + day - ordinal(first);
+    while (first % 10000 < 1201 && cat_stats_ordinal(first + 100) <= day) first += 100;
+    return first + day - cat_stats_ordinal(first);
+}
+
+CatPeriod cat_stats_previous_period(CatPeriod p) {
+    int start = cat_stats_ordinal(p.first), length = cat_stats_ordinal(p.last) - start + 1;
+    CatPeriod prev = {CAT_PERIOD_RANGE, 0, 0};
+    if (length > 0 && start - length >= cat_stats_ordinal(19000101)) {
+        prev.first = civil_date(start - length);
+        prev.last = civil_date(start - 1);
+    }
+    return prev;
 }
 
 void cat_stats_set_enabled(CatStats *s, int enabled) {
@@ -104,9 +114,9 @@ CatPeriod cat_stats_period(const CatStats *s, int mode, int first, int last, int
     } else if (mode == CAT_PERIOD_RANGE) {
         if (p.last < p.first) p.last = p.first;
     } else if (mode >= CAT_PERIOD_THIS_WEEK && mode <= CAT_PERIOD_WEEK) {
-        int current = ordinal(today) / 7 * 7;
+        int current = cat_stats_ordinal(today) / 7 * 7;
         int monday = mode == CAT_PERIOD_THIS_WEEK ? current :
-                     mode == CAT_PERIOD_LAST_WEEK ? current - 7 : ordinal(p.first) / 7 * 7;
+                     mode == CAT_PERIOD_LAST_WEEK ? current - 7 : cat_stats_ordinal(p.first) / 7 * 7;
         p.first = civil_date(monday);
         p.last = civil_date(monday + 6);
         p.mode = monday == current ? CAT_PERIOD_THIS_WEEK :
@@ -127,10 +137,10 @@ CatPeriod cat_stats_shift(const CatStats *s, CatPeriod p, int direction, int tod
                    i < s->count ? (int)s->days[i].date : today;
         return cat_stats_period(s, p.mode, next, next, today);
     }
-    int start = ordinal(p.first), end = ordinal(p.last);
+    int start = cat_stats_ordinal(p.first), end = cat_stats_ordinal(p.last);
     int delta = (end - start + 1) * direction;
-    if (start + delta < ordinal(19000101)) return p;
-    if (p.mode == CAT_PERIOD_RANGE && end + delta > ordinal(today)) delta = ordinal(today) - end;
+    if (start + delta < cat_stats_ordinal(19000101)) return p;
+    if (p.mode == CAT_PERIOD_RANGE && end + delta > cat_stats_ordinal(today)) delta = cat_stats_ordinal(today) - end;
     return cat_stats_period(s, p.mode == CAT_PERIOD_RANGE ? p.mode : CAT_PERIOD_WEEK,
                             civil_date(start + delta), civil_date(end + delta), today);
 }
@@ -248,7 +258,7 @@ void cat_stats_key_second(CatStats *s, CatAction action, const char *label, int 
     }
 }
 
-static int ranking_ready(const CatDay *day) {
+int cat_day_ranked(const CatDay *day) {
     uint32_t typed = 0;
     for (int group = 0; group < 2; ++group) /* letters and symbols */
         for (int i = 0; i < CAT_STATS_MAX_RANKS; ++i) typed += day->frequencies[group][i];
@@ -257,7 +267,7 @@ static int ranking_ready(const CatDay *day) {
 
 int cat_stats_ranking_ready(const CatStats *s, int date) {
     int index = position(s, (uint32_t)date);
-    return index < s->count && s->days[index].date == (uint32_t)date && ranking_ready(&s->days[index]);
+    return index < s->count && s->days[index].date == (uint32_t)date && cat_day_ranked(&s->days[index]);
 }
 
 int cat_stats_ranking(const CatStats *s, int date, int group, CatKeyCount *out) {
@@ -271,7 +281,7 @@ int cat_stats_period_ranking(const CatStats *s, CatPeriod p, int group, CatKeyCo
     uint64_t totals[CAT_STATS_MAX_RANKS] = {0};
     for (int i = position(s, (uint32_t)p.first); i < s->count && (int)s->days[i].date <= p.last; ++i) {
         const CatDay *day = &s->days[i];
-        if (!ranking_ready(day)) continue; /* Apply the privacy threshold before summing. */
+        if (!cat_day_ranked(day)) continue; /* Apply the privacy threshold before summing. */
         for (int k = 0; k < CAT_STATS_MAX_RANKS; ++k) totals[k] += day->frequencies[group][k];
     }
     int count = 0;
@@ -297,7 +307,7 @@ CatReport cat_stats_summary(const CatStats *s, CatPeriod p) {
     CatReport r = {0};
     r.peak_index = -1;
     if (p.first > p.last) return r;
-    int start = ordinal(p.first), length = ordinal(p.last) - start + 1;
+    int start = cat_stats_ordinal(p.first), length = cat_stats_ordinal(p.last) - start + 1;
     if (length <= 0) return r;
     /* Fit long periods into the chart without dropping empty dates.
        Split at whole weeks where possible, and keep the last partial group. */
@@ -312,9 +322,9 @@ CatReport cat_stats_summary(const CatStats *s, CatPeriod p) {
     int previous = -1;
     for (int i = position(s, (uint32_t)p.first); i < s->count && (int)s->days[i].date <= p.last; ++i) {
         const CatDay *d = &s->days[i];
-        int day = ordinal((int)d->date);
+        int day = cat_stats_ordinal((int)d->date);
         ++r.active_days;
-        r.ranked_days += ranking_ready(d);
+        r.ranked_days += cat_day_ranked(d);
         r.left_paw += d->left_paw;
         r.left += d->left;
         r.right += d->right;
@@ -360,12 +370,12 @@ CatBucket cat_report_bucket(const CatReport *r, int index) {
 
 CatSpeed cat_stats_speed(const CatStats *s, CatPeriod p) {
     CatSpeed speed = {0};
-    int start = ordinal(p.first) - 30;
+    int start = cat_stats_ordinal(p.first) - 30;
     for (int i = 0; i < s->count; ++i) {
         const CatDay *day = &s->days[i];
         int date = (int)day->date;
         if (day->minute > speed.record) speed.record = day->minute;
-        if (date > p.last || ordinal(date) < start) continue;
+        if (date > p.last || cat_stats_ordinal(date) < start) continue;
         if (date < p.first) {
             speed.prior_keys += day->measured_keys;
             for (int j = 0; j < 5; ++j) speed.prior_minutes += day->bands[j];
@@ -391,7 +401,7 @@ CatPatterns cat_stats_patterns(const CatStats *s, CatPeriod p) {
     a.peak_cell = a.peak_hour = a.peak_weekday = -1;
     for (int i = position(s, (uint32_t)p.first); i < s->count && (int)s->days[i].date <= p.last; ++i) {
         const CatDay *d = &s->days[i];
-        int w = ordinal((int)d->date) % 7;
+        int w = cat_stats_ordinal((int)d->date) % 7;
         for (int h = 0; h < 24; ++h) {
             CatActivity *cell = &a.cells[w * 24 + h];
             cell->keys += d->hours[h].keys;
@@ -430,7 +440,7 @@ int cat_stats_restore(CatStats *s, const void *bytes, size_t size) {
         memcpy(&days[i], (const unsigned char *)bytes + i * stride, stride);
         const CatDay *d = &days[i];
         if (d->version != version || d->date < 19000101 || d->date > 99991231 ||
-            civil_date(ordinal((int)d->date)) != (int)d->date ||
+            civil_date(cat_stats_ordinal((int)d->date)) != (int)d->date ||
             (i && days[i - 1].date >= d->date) || d->peak_minute >= MINUTES ||
             d->measured_minute >= MINUTES || (d->measured_count && !d->bands[band(d->measured_count)]) ||
             d->sprint > d->minute || d->minute > d->five || d->five > d->measured_keys) {
@@ -457,7 +467,7 @@ const void *cat_stats_data(CatStats *s, size_t *size) {
     s->snapshot = copy;
     memcpy(copy, s->days, s->count * sizeof(*copy));
     for (int i = 0; i < s->count; ++i)
-        if (!ranking_ready(&copy[i])) memset(copy[i].frequencies, 0, sizeof(copy[i].frequencies));
+        if (!cat_day_ranked(&copy[i])) memset(copy[i].frequencies, 0, sizeof(copy[i].frequencies));
     *size = s->count * sizeof(*copy);
     return copy;
 }

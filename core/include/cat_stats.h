@@ -76,6 +76,26 @@ typedef struct {
 CatPatterns cat_stats_patterns(const CatStats *stats, CatPeriod period);
 CatActivity cat_pattern_cell(const CatPatterns *patterns, int index);
 
+/* Six awards per page. Progress is cumulative through the selected end
+   date. No separate profile or unlock file survives clearing the diary. */
+#define CAT_AWARD_COUNT 30
+typedef struct {
+    const char *name, *detail;
+    uint64_t value, goal;
+    int earned;
+} CatAward;
+int cat_stats_awards(const CatStats *stats, int through, int russian, CatAward *out);
+
+/* Logical US/RU keycaps. Only days eligible for the regular ranking count. */
+#define CAT_CAP_MAX 96
+typedef struct {
+    const char *label, *alternate;
+    uint64_t count;
+    int row, units;
+} CatCap;
+int cat_stats_keyboard(const CatStats *stats, CatPeriod period, CatCap *out);
+CatPeriod cat_stats_previous_period(CatPeriod period);
+
 #define CAT_STATS_LETTERS 1
 #define CAT_STATS_SYMBOLS 2
 #define CAT_STATS_CONTROLS 3

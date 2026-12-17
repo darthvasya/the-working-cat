@@ -5,7 +5,7 @@ project(TheWorkingCat VERSION 0.1.0 LANGUAGES C CXX)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
 # Shared core (the macOS app builds the same sources through SwiftPM).
-add_library(catcore STATIC core/src/cat_core.c core/src/cat_stats.c)
+add_library(catcore STATIC core/src/cat_core.c core/src/cat_stats.c core/src/cat_insights.c)
 target_include_directories(catcore PUBLIC core/include)
 set_target_properties(catcore PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON)
 if(MSVC)
