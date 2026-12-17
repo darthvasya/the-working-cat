@@ -40,7 +40,7 @@ Windows.
 - Separate colours for the eyes (the coat's, dark, yellow, green, blue,
   amber or odd — a random pair every time), whiskers (or none), desk,
   keyboard, mouse, mouse pad and letters (any colour you like).
-- **Random Cat** shuffles everything that changes how the cat looks: style,
+- **Cat → Random Cat** shuffles everything that changes how the cat looks: style,
   figure, coat, outline, colours, view, keyboard, desk, mouse pad and key
   names.
 - Two views of the desk: from above or in perspective, with the keyboard lying

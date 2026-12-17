@@ -830,7 +830,6 @@ void ShowMenu() {
 
     HMENU menu = CreatePopupMenu();
     AddItem(menu, kCmdStatistics, Text(L"Cat diary\u2026", L"Дневник котика\u2026"));
-    AddItem(menu, kCmdRandomCat, Text(L"Random cat", L"Случайный котик"));
     AddItem(menu, kCmdSaveCat, Text(L"Save cat…", L"Сохранить котика…"));
     AddItem(menu, kCmdLibrary, Text(L"Saved cats…", L"Библиотека котиков…"));
     AddSeparator(menu);
@@ -849,6 +848,8 @@ void ShowMenu() {
             g.leftHanded ? Text(L"On the mouse and O", L"На мышке и на O") : Text(L"On the mouse and W", L"На мышке и на W"),
             g.rest == CAT_REST_MOUSE);
     AddItem(catMenu, kCmdLeftHanded, Text(L"Left-handed", L"Левша"), g.leftHanded);
+    AddSeparator(catMenu);
+    AddItem(catMenu, kCmdRandomCat, Text(L"Random cat", L"Случайный котик"));
 
     HMENU placeMenu = AddSubmenu(menu, Text(L"Workplace", L"Рабочее место"));
     HMENU viewMenu = AddSubmenu(placeMenu, Text(L"View", L"Вид"));
