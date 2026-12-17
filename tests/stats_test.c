@@ -130,6 +130,11 @@ static void test_periods(void) {
     assert(week.first == 20241230 && week.last == today);
     CatPeriod prev = cat_stats_shift(s, week, -1, today);
     assert(prev.mode == CAT_PERIOD_LAST_WEEK && prev.first == 20241223 && prev.last == 20241229);
+    CatPeriod year = cat_stats_period(s, CAT_PERIOD_LAST_YEAR, 0, 0, today);
+    assert(year.first == 20240101 && year.last == 20241231);
+    assert(cat_stats_previous_period(year).first == 20230101);
+    assert(cat_stats_shift(s, year, 1, today).first == 20250101);
+    assert(cat_stats_shift(s, year, -1, today).last == 20231231);
     assert(cat_stats_shift(s, prev, 1, today).first == week.first);
     assert(cat_stats_shift(s, week, 1, today).first == week.first);
     CatPeriod leap = cat_stats_period(s, CAT_PERIOD_WEEK, 20240229, 0, today);
@@ -198,6 +203,9 @@ static void test_speed(void) {
     assert(a.peak_cell == 0 && a.peak_hour == 0 && a.peak_weekday == 0);
     assert(a.peak_hour_total == 306 && a.peak_weekday_total == 308);
     assert(cat_pattern_cell(&a, 0).clicks == 1 && !cat_pattern_cell(&a, -1).keys);
+    cat_stats_record_at(s, CLICK_RIGHT, p.first, 1439);
+    a = cat_stats_patterns(s, p);
+    assert(a.peak_block == 23 && a.block_total == 309);
     cat_stats_key_second(s, KEY_RIGHT_PAW, "A", 20250107, 0);
     assert(s->pace.five == 1);
     CatPeriod next = {CAT_PERIOD_DAY, 20250107, 20250107};

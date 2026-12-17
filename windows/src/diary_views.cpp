@@ -172,6 +172,13 @@ void View::Patterns(Canvas &c) const {
     auto peak = cat_pattern_cell(&p, p.peak_cell);
     c.Box(20, 61, 560, 321, white, 12);
     c.Label(38, 72, 524, Tr(L"Weekly rhythm", L"Ритм недели"), 18, ink, FW_BOLD);
+    if (p.peak_block >= 0) {
+        auto total = report.keys + report.clicks;
+        auto share = Number((p.block_total * 100 + total/2) / std::max<uint64_t>(1,total));
+        auto block = TimeLabel(p.peak_block*60) + L"–" + TimeLabel((p.peak_block+3)%24*60);
+        c.Label(191, 74, 370, block + L"  ·  " + share +
+                Tr(L"% of keys and clicks", L"% нажатий и кликов"), 14, purple, FW_SEMIBOLD, DT_RIGHT);
+    }
     std::wstring text = Tr(L"No keys or clicks yet", L"Пока нет нажатий и кликов");
     if (pick >= 0) {
         auto cell = cat_pattern_cell(&p, pick);

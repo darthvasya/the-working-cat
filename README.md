@@ -117,7 +117,26 @@ share of typing, your best minute, mouse buttons, scrolls and head pats.
 A swipe on a trackpad is one scroll. An active minute contains at least one of these actions. The longest run
 counts consecutive active minutes.
 
-The other tabs rank letters (English and Russian), digits and symbols, and
+**This year**, **Last year** and **Year by date** select calendar years.
+You can use the arrows to compare years, including leap years.
+
+- **Speed** shows the best rolling 10 seconds, 60 seconds and 5 minutes.
+  The first is in keys per second, the others in keys per minute. Windows
+  have one-second resolution and reset at midnight, on pause and on restart.
+  The histogram and average use clock minutes containing at least one key.
+  The reference is the 30 calendar days before your selection.
+- **Keyboard** combines matching US and Russian labels on a keyboard diagram.
+  It estimates positions from labels, so some symbols only appear in the rankings.
+  Hover a key to compare it with the preceding period when rankings are available.
+- **Patterns** groups keys and clicks by weekday and hour. The busiest
+  three-hour block can wrap past midnight. These are totals across the selection.
+- **Awards** shows progress and first unlock dates for 30 achievements in
+  five collections. The selected end date determines how far back in the
+  collection's history you are looking. Clearing history resets the collection.
+- **Wrapped** makes a recap with your current cat. Save it as a PNG locally.
+  It omits key names and live key bubbles. Exported images are independent of the diary.
+
+The **Keyboard** menu also ranks letters (English and Russian), digits and symbols, and
 special keys for the selected period. These are the cat's base key labels in the current
 layout, without modifiers. Holding a key counts once. Unknown labels are
 grouped under OTHER.
@@ -126,8 +145,11 @@ Only local totals and activity markers are kept, with no typed text or
 sequence of keys. Characters typed into password fields can get into the totals
 too, so a day's rankings are shown and saved only after 200 letters, digits and
 symbols typed that day. Period rankings include only days that individually
-meet this threshold. The overview includes all days. You can stop counting
-or clear all days in the diary.
+meet this threshold. The same rule applies to the map and label-based awards.
+The overview includes all days. You can stop counting
+or clear all days in the diary. Older diaries load automatically. Speed starts
+with this version. Only summary counts are saved, never the rolling buffer.
+Older builds cannot read the upgraded file.
 
 The history is a file on your computer, saved every five minutes and on exit:
 `~/Library/Application Support/WorkingCat/diary.bin` on macOS and

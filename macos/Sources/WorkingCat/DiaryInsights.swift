@@ -151,8 +151,14 @@ extension Diary {
         let pick = state.hover ?? Int(p.peak_cell)
         let cell = cat_pattern_cell(&p, Int32(pick))
         let hour = String(format: "%02d:00", p.peak_hour)
+        let block = String(format: "%02d:00–%02d:00", p.peak_block, (p.peak_block + 3) % 24)
+        let total = max(1, report.keys + report.clicks)
+        let share = (p.block_total * 100 + total / 2) / total
         return VStack(spacing: 12) {
             VStack(spacing: 5) {
+                if p.peak_block >= 0 {
+                    Text("\(block)   ·   \(share)" + tr("% of keys and clicks", "% нажатий и кликов")).font(.headline)
+                }
                 if pick >= 0 {
                     row(weekday(pick / 24) + String(format: "  %02d:00", pick % 24),
                         tr("Keys  ", "Нажатия  ") + cell.keys.formatted() + tr("   ·   Clicks  ", "   ·   Клики  ") + cell.clicks.formatted())

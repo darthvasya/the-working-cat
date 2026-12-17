@@ -203,7 +203,7 @@ struct Diary: View {
     private func chooseMode(_ mode: Int32) {
         let first = mode == CAT_PERIOD_DAY && period.last >= state.today ? state.today : period.first
         var next = cat_stats_period(stats, mode, first, period.last, state.today)
-        if mode == CAT_PERIOD_WEEK { next.mode = mode }
+        if mode == CAT_PERIOD_WEEK || mode == CAT_PERIOD_YEAR { next.mode = mode }
         select(next)
     }
 
@@ -214,7 +214,9 @@ struct Diary: View {
 
     private func datePicker(end: Bool) -> some View {
         let week = period.mode >= CAT_PERIOD_THIS_WEEK && period.mode <= CAT_PERIOD_WEEK
-        let latest = week ? cat_stats_period(stats, CAT_PERIOD_THIS_WEEK, 0, 0, state.today).last : state.today
+        let year = period.mode >= CAT_PERIOD_THIS_YEAR
+        let latest = year ? state.today / 10000 * 10000 + 1231 :
+            week ? cat_stats_period(stats, CAT_PERIOD_THIS_WEEK, 0, 0, state.today).last : state.today
         let selection = Binding<Date>(
             get: { localDate(end ? period.last : period.first) },
             set: { date in
@@ -226,7 +228,8 @@ struct Diary: View {
                     let last = end ? day : max(day, period.last)
                     select(cat_stats_period(stats, CAT_PERIOD_RANGE, first, last, state.today))
                 } else {
-                    select(cat_stats_period(stats, week ? CAT_PERIOD_WEEK : CAT_PERIOD_DAY, day, day, state.today))
+                    let mode = year ? CAT_PERIOD_YEAR : week ? CAT_PERIOD_WEEK : CAT_PERIOD_DAY
+                    select(cat_stats_period(stats, mode, day, day, state.today))
                 }
             })
         return DatePicker(end ? tr("End", "Конец") : tr("Start", "Начало"), selection: selection,
@@ -248,6 +251,9 @@ struct Diary: View {
                     Text(tr("Week by date", "Неделя по дате")).tag(CAT_PERIOD_WEEK)
                     Text(tr("Date range", "Период")).tag(CAT_PERIOD_RANGE)
                     Text(tr("All time", "За всё время")).tag(CAT_PERIOD_ALL)
+                    Text(tr("This year", "Текущий год")).tag(CAT_PERIOD_THIS_YEAR)
+                    Text(tr("Last year", "Прошлый год")).tag(CAT_PERIOD_LAST_YEAR)
+                    Text(tr("Year by date", "Год по дате")).tag(CAT_PERIOD_YEAR)
                 }.labelsHidden().frame(width: 190)
                 Button(tr("Today", "Сегодня"), action: reset)
                     .disabled(period.mode == CAT_PERIOD_DAY && period.first == state.today)

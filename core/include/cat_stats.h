@@ -16,6 +16,9 @@ typedef struct CatStats CatStats;
 #define CAT_PERIOD_WEEK 3
 #define CAT_PERIOD_RANGE 4
 #define CAT_PERIOD_ALL 5
+#define CAT_PERIOD_THIS_YEAR 6
+#define CAT_PERIOD_LAST_YEAR 7
+#define CAT_PERIOD_YEAR 8
 
 /* Inclusive local calendar dates, YYYYMMDD. Week selections always cover
    Monday through Sunday, even if the current week is still in progress. */
@@ -72,6 +75,8 @@ typedef struct {
     CatActivity cells[7 * 24];
     int peak_cell, peak_hour, peak_weekday;
     uint64_t peak_hour_total, peak_weekday_total;
+    int peak_block;
+    uint64_t block_total;
 } CatPatterns;
 CatPatterns cat_stats_patterns(const CatStats *stats, CatPeriod period);
 CatActivity cat_pattern_cell(const CatPatterns *patterns, int index);

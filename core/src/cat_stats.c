@@ -68,6 +68,10 @@ static int civil_date(int day) {
 }
 
 CatPeriod cat_stats_previous_period(CatPeriod p) {
+    if (p.mode >= CAT_PERIOD_THIS_YEAR && p.mode <= CAT_PERIOD_YEAR && p.first > 19000101) {
+        CatPeriod last_year = {CAT_PERIOD_YEAR, p.first - 10000, p.last - 10000};
+        return last_year;
+    }
     int start = cat_stats_ordinal(p.first), length = cat_stats_ordinal(p.last) - start + 1;
     CatPeriod prev = {CAT_PERIOD_RANGE, 0, 0};
     if (length > 0 && start - length >= cat_stats_ordinal(19000101)) {
@@ -111,6 +115,14 @@ CatPeriod cat_stats_period(const CatStats *s, int mode, int first, int last, int
     if (mode == CAT_PERIOD_ALL) {
         p.first = s->count && (int)s->days[0].date < today ? (int)s->days[0].date : today;
         p.last = today;
+    } else if (mode >= CAT_PERIOD_THIS_YEAR && mode <= CAT_PERIOD_YEAR) {
+        int current = today / 10000;
+        int year = mode == CAT_PERIOD_THIS_YEAR ? current :
+                   mode == CAT_PERIOD_LAST_YEAR ? current - 1 : p.first / 10000;
+        p.first = year * 10000 + 101;
+        p.last = year * 10000 + 1231;
+        p.mode = year == current ? CAT_PERIOD_THIS_YEAR :
+                 year == current - 1 ? CAT_PERIOD_LAST_YEAR : CAT_PERIOD_YEAR;
     } else if (mode == CAT_PERIOD_RANGE) {
         if (p.last < p.first) p.last = p.first;
     } else if (mode >= CAT_PERIOD_THIS_WEEK && mode <= CAT_PERIOD_WEEK) {
@@ -129,6 +141,11 @@ CatPeriod cat_stats_period(const CatStats *s, int mode, int first, int last, int
 
 CatPeriod cat_stats_shift(const CatStats *s, CatPeriod p, int direction, int today) {
     if (p.mode == CAT_PERIOD_ALL || (direction > 0 && p.last >= today)) return p;
+    if (p.mode >= CAT_PERIOD_THIS_YEAR && p.mode <= CAT_PERIOD_YEAR) {
+        int first = p.first + direction * 10000;
+        if (first < 19000101) return p;
+        return cat_stats_period(s, CAT_PERIOD_YEAR, first, first, today);
+    }
     if (p.mode == CAT_PERIOD_DAY) { /* Skip empty dates when using the arrows. */
         int i = position(s, (uint32_t)p.first);
         if (direction < 0 && !i) return p;
@@ -398,7 +415,7 @@ uint64_t cat_speed_band(const CatSpeed *s, int i) { return i >= 0 && i < 5 ? s->
 CatPatterns cat_stats_patterns(const CatStats *s, CatPeriod p) {
     CatPatterns a = {0};
     uint64_t hours[24] = {0}, weekdays[7] = {0}, best = 0;
-    a.peak_cell = a.peak_hour = a.peak_weekday = -1;
+    a.peak_cell = a.peak_hour = a.peak_weekday = a.peak_block = -1;
     for (int i = position(s, (uint32_t)p.first); i < s->count && (int)s->days[i].date <= p.last; ++i) {
         const CatDay *d = &s->days[i];
         int w = cat_stats_ordinal((int)d->date) % 7;
@@ -418,6 +435,10 @@ CatPatterns cat_stats_patterns(const CatStats *s, CatPeriod p) {
         if (hours[i] > a.peak_hour_total) { a.peak_hour_total = hours[i]; a.peak_hour = i; }
     for (int i = 0; i < 7; ++i)
         if (weekdays[i] > a.peak_weekday_total) { a.peak_weekday_total = weekdays[i]; a.peak_weekday = i; }
+    for (int i = 0; i < 24; ++i) {
+        uint64_t sum = hours[i] + hours[(i+1)%24] + hours[(i+2)%24];
+        if (sum > a.block_total) { a.block_total = sum; a.peak_block = i; }
+    }
     return a;
 }
 

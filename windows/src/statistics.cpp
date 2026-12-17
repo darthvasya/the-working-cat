@@ -133,8 +133,9 @@ void SelectPeriod(CatPeriod next) {
     const bool day = period.mode == CAT_PERIOD_DAY, all = period.mode == CAT_PERIOD_ALL;
     const bool week = period.mode >= CAT_PERIOD_THIS_WEEK && period.mode <= CAT_PERIOD_WEEK;
     SendDlgItemMessageW(window, IDC_PERIOD, CB_SETCURSEL, period.mode, 0);
-    SYSTEMTIME bounds[] = {CalendarDate(19000101),
-        CalendarDate(week ? cat_stats_period(stats, CAT_PERIOD_THIS_WEEK, 0, 0, today).last : today)};
+    int last = period.mode >= CAT_PERIOD_THIS_YEAR ? today/10000*10000 + 1231 :
+               week ? cat_stats_period(stats, CAT_PERIOD_THIS_WEEK, 0, 0, today).last : today;
+    SYSTEMTIME bounds[] = {CalendarDate(19000101), CalendarDate(last)};
     for (int id : {IDC_DATE, IDC_END_DATE}) {
         HWND picker = GetDlgItem(window, id);
         SYSTEMTIME value = CalendarDate(id == IDC_DATE ? period.first : period.last);
@@ -157,7 +158,7 @@ void ChooseMode(int mode) {
     int first = period.first;
     if (mode == CAT_PERIOD_DAY && period.last >= today) first = today;
     auto next = cat_stats_period(stats, mode, first, period.last, today);
-    if (mode == CAT_PERIOD_WEEK) next.mode = mode; // allow picking any week on the calendar
+    if (mode == CAT_PERIOD_WEEK || mode == CAT_PERIOD_YEAR) next.mode = mode;
     SelectPeriod(next);
 }
 
@@ -168,7 +169,8 @@ void DateChanged(int id, int value) {
         int last = id == IDC_END_DATE ? value : std::max(value, period.last);
         SelectPeriod(cat_stats_period(stats, CAT_PERIOD_RANGE, first, last, today));
     } else {
-        int mode = period.mode == CAT_PERIOD_DAY ? CAT_PERIOD_DAY : CAT_PERIOD_WEEK;
+        int mode = period.mode == CAT_PERIOD_DAY ? CAT_PERIOD_DAY :
+                   period.mode >= CAT_PERIOD_THIS_YEAR ? CAT_PERIOD_YEAR : CAT_PERIOD_WEEK;
         SelectPeriod(cat_stats_period(stats, mode, value, value, today));
     }
 }
@@ -367,7 +369,9 @@ INT_PTR CALLBACK StatsDialog(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) 
         CheckDlgButton(hwnd, IDC_ENABLED, enabled ? BST_CHECKED : BST_UNCHECKED);
         for (auto label : {Tr(L"Day", L"День"), Tr(L"This week", L"Текущая неделя"),
                            Tr(L"Last week", L"Прошлая неделя"), Tr(L"Week by date", L"Неделя по дате"),
-                           Tr(L"Date range", L"Период"), Tr(L"All time", L"За всё время")})
+                           Tr(L"Date range", L"Период"), Tr(L"All time", L"За всё время"),
+                           Tr(L"This year", L"Текущий год"), Tr(L"Last year", L"Прошлый год"),
+                           Tr(L"Year by date", L"Год по дате")})
             SendDlgItemMessageW(hwnd, IDC_PERIOD, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(label));
         for (int id : {IDC_DATE, IDC_END_DATE}) {
             DateTime_SetFormat(GetDlgItem(hwnd, id), L"dd.MM.yyyy");
