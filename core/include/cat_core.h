@@ -223,6 +223,22 @@ void cat_set_custom_letter_color(CatState *cat, uint32_t rgb);
    It also happens whenever odd eyes are chosen and when the cat is created. */
 void cat_shuffle_odd_eyes(CatState *cat);
 
+/* A saved appearance contains no live input, diary data or window settings.
+   Both apps persist this fixed-width record alongside a user-supplied name. */
+typedef struct {
+    uint32_t version;
+    int32_t style, figure, coat, outline;
+    int32_t colors[CAT_PART_COUNT];
+    uint32_t letter_rgb, iris_left, iris_right;
+    int32_t left_handed, full_keyboard, desk, desk_length, pad, perspective, rest;
+    int32_t bubble_mode, letter_size, key_icons;
+} CatLook;
+
+CatLook cat_capture_look(const CatState *cat);
+int cat_look_valid(const CatLook *look);
+/* Returns 0 and leaves the cat unchanged for an unknown or damaged record. */
+int cat_apply_look(CatState *cat, const CatLook *look);
+
 /* Render (cat_picture_width() * scale) x (CAT_HEIGHT * scale) pixels, 4 bytes each:
    R, G, B, A (straight alpha), ready to show 1:1 on screen. */
 void cat_render_scaled(const CatState *cat, uint8_t *rgba, int scale);

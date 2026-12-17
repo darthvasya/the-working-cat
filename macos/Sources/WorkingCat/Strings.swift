@@ -7,6 +7,8 @@ enum Strings {
     static func pick(_ en: String, _ ru: String) -> String { russian ? ru : en }
 
     static let statistics = pick("Cat Diary", "Дневник котика")
+    static let saveCat = pick("Save Cat", "Сохранить котика")
+    static let savedCats = pick("Saved Cats", "Библиотека котиков")
     static let diaryConsent = pick(
         """
         The cat will count key presses, clicks, scrolls and head pats for every day. \

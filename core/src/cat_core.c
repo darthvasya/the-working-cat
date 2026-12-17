@@ -2496,7 +2496,8 @@ static void make_pose(const CatState *c, Pose *p) {
     p->lean = (int)floorf(c->lean + 0.5f);
     p->odd_iris[0] = c->odd_iris[0];
     p->odd_iris[1] = c->odd_iris[1];
-    p->custom_letter = c->custom_letter;
+    /* The renderer reserves zero for automatic lettering. Keep true black in settings. */
+    p->custom_letter = c->custom_letter ? c->custom_letter : 0x010101u;
     p->left_handed = c->left_handed;
     p->full = c->full_keyboard;
     p->mouse_x = (int)floorf(c->mouse_x + 0.5f);
@@ -2868,12 +2869,72 @@ void cat_set_color(CatState *c, int part, int choice) {
 }
 
 void cat_set_custom_letter_color(CatState *c, uint32_t rgb) {
-    rgb &= 0xFFFFFFu;
-    c->custom_letter = rgb ? rgb : 0x010101u; /* 0 means "automatic" to the drawing code */
+    c->custom_letter = rgb & 0xFFFFFFu;
 }
 
 void cat_set_coat(CatState *c, int which) {
     c->coat = which >= 0 && which < CAT_COAT_COUNT ? which : CAT_COAT_GINGER;
+}
+
+CatLook cat_capture_look(const CatState *c) {
+    CatLook look = {0};
+    look.version = 1;
+    look.style = c->style;
+    look.figure = c->figure;
+    look.coat = c->coat;
+    look.outline = c->outline;
+    for (int i = 0; i < CAT_PART_COUNT; ++i) look.colors[i] = c->colors[i];
+    look.letter_rgb = c->custom_letter;
+    look.iris_left = c->odd_iris[0];
+    look.iris_right = c->odd_iris[1];
+    look.left_handed = c->left_handed;
+    look.full_keyboard = c->full_keyboard;
+    look.desk = !c->no_desk;
+    look.desk_length = c->desk_length;
+    look.pad = !c->no_pad;
+    look.perspective = c->perspective;
+    look.rest = c->rest;
+    look.bubble_mode = c->bubble_mode;
+    look.letter_size = c->letters;
+    look.key_icons = c->key_icons;
+    return look;
+}
+
+int cat_look_valid(const CatLook *l) {
+    if (!l || l->version != 1) return 0;
+    for (int i = 0; i < CAT_PART_COUNT; ++i)
+        if (l->colors[i] < 0 || l->colors[i] >= cat_color_count(i)) return 0;
+    return (unsigned)l->style < CAT_STYLE_COUNT && (unsigned)l->figure < CAT_BODY_COUNT &&
+           (unsigned)l->coat < CAT_COAT_COUNT && (unsigned)l->outline < CAT_OUTLINE_COUNT &&
+           l->letter_rgb <= 0xFFFFFFu && l->iris_left <= 0xFFFFFFu && l->iris_right <= 0xFFFFFFu &&
+           (unsigned)l->left_handed <= 1 && (unsigned)l->full_keyboard <= 1 &&
+           (unsigned)l->desk <= 1 && (unsigned)l->pad <= 1 && (unsigned)l->perspective <= 1 &&
+           l->desk_length >= CAT_DESK_LENGTH_MIN && l->desk_length <= CAT_DESK_LENGTH_MAX &&
+           (unsigned)l->rest <= CAT_REST_MOUSE && (unsigned)l->bubble_mode <= CAT_BUBBLES_FLOAT &&
+           l->letter_size >= 1 && l->letter_size <= 4 && (unsigned)l->key_icons <= 1;
+}
+
+int cat_apply_look(CatState *c, const CatLook *l) {
+    if (!cat_look_valid(l)) return 0;
+    cat_set_style(c, l->style);
+    cat_set_figure(c, l->figure);
+    cat_set_coat(c, l->coat);
+    cat_set_outline(c, l->outline);
+    for (int i = 0; i < CAT_PART_COUNT; ++i) cat_set_color(c, i, l->colors[i]);
+    cat_set_custom_letter_color(c, l->letter_rgb);
+    c->odd_iris[0] = l->iris_left;
+    c->odd_iris[1] = l->iris_right;
+    cat_set_left_handed(c, l->left_handed);
+    cat_set_keyboard(c, l->full_keyboard);
+    cat_set_desk(c, l->desk);
+    cat_set_desk_length(c, l->desk_length);
+    cat_set_pad(c, l->pad);
+    cat_set_perspective(c, l->perspective);
+    cat_set_rest(c, l->rest);
+    cat_set_bubbles(c, l->bubble_mode);
+    cat_set_letter_size(c, l->letter_size);
+    cat_set_key_icons(c, l->key_icons);
+    return 1;
 }
 
 void cat_key(CatState *c, int key_id, int down, float x, int row) {

@@ -2,6 +2,16 @@
 
 #define IDI_CAT 101
 
+#define IDD_LIBRARY 400
+#define IDD_SAVE_CAT 401
+#define IDC_CAT_LIST 402
+#define IDC_PORTRAIT 403
+#define IDC_SAVE_CAT 404
+#define IDC_RENAME_CAT 405
+#define IDC_DELETE_CAT 406
+#define IDC_CAT_NAME 407
+#define IDC_NAME_LABEL 408
+
 #define IDD_TUNING 200
 #define IDC_HOLD_LABEL 201
 #define IDC_HOLD 202

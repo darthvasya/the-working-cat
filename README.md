@@ -88,6 +88,19 @@ Windows.
 - Never takes the focus away from your apps; clicks on transparent parts go
   through to what is below.
 
+## Saved cats
+
+Right-click the cat or use its tray or menu bar icon and choose **Save cat…**.
+Give it a name. To update a saved cat, save under the same name and confirm
+the replacement. **Saved cats…** opens the local library. Select a thumbnail
+to preview a cat, then choose **Apply** to bring it back. You can also rename
+or delete a saved cat. Deleting a library entry leaves the current cat alone.
+
+Each entry includes the drawing style, figure, coat, colours (including
+the exact pair of odd eyes), paws, workplace and key name settings. Window
+size, position, always-on-top, sleep and mouse timings and the diary stay
+the same when you switch cats.
+
 ## Cat diary
 
 Right-click the cat or use its tray / menu bar icon, choose **Cat diary…** and

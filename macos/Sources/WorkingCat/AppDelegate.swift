@@ -14,6 +14,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var lastButtons = 0
     private let defaults = UserDefaults.standard
     private var statistics: Statistics!
+    private lazy var library = CatLibrary(cat: cat) { [weak self] look in self?.useAppearance(look) }
 
     private static let scales = 2...6
 
@@ -109,6 +110,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         statistics = Statistics(cat: cat)
         applyCatSettings()
+        if defaults.integer(forKey: "color\(CAT_PART_EYES)") == Int(CAT_EYE_COLORS) - 1,
+           let left = defaults.object(forKey: "irisLeft") as? Int,
+           let right = defaults.object(forKey: "irisRight") as? Int {
+            var look = cat_capture_look(cat)
+            look.iris_left = UInt32(clamping: left)
+            look.iris_right = UInt32(clamping: right)
+            cat_apply_look(cat, &look)
+        }
         catView = CatView(cat: cat)
         catView.menuProvider = { [unowned self] in
             let menu = NSMenu()
@@ -270,6 +279,43 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     // MARK: - Menu
 
+    @objc private func saveCat() { library.saveCurrent() }
+    @objc private func showLibrary() { library.show() }
+
+    private func rememberEyes() {
+        let look = cat_capture_look(cat)
+        defaults.set(Int(look.iris_left), forKey: "irisLeft")
+        defaults.set(Int(look.iris_right), forKey: "irisRight")
+    }
+
+    private func useAppearance(_ saved: CatLook) {
+        var look = saved
+        guard cat_apply_look(cat, &look) != 0 else { return }
+        style = Int(look.style)
+        coat = Int(look.coat)
+        defaults.set(Int(look.figure), forKey: "figure")
+        defaults.set(Int(look.outline), forKey: "outline")
+        withUnsafeBytes(of: look.colors) { bytes in
+            for (part, color) in bytes.bindMemory(to: Int32.self).enumerated() {
+                defaults.set(Int(color), forKey: "color\(part)")
+            }
+        }
+        letterRGB = Int(look.letter_rgb)
+        leftHanded = look.left_handed != 0
+        fullKeyboard = look.full_keyboard != 0
+        deskLength = Int(look.desk_length)
+        defaults.set(look.desk != 0, forKey: "desk")
+        defaults.set(look.pad != 0, forKey: "pad")
+        defaults.set(look.perspective != 0, forKey: "perspective")
+        defaults.set(Int(look.rest), forKey: "rest")
+        bubbleMode = Int(look.bubble_mode)
+        letterSize = Int(look.letter_size)
+        defaults.set(look.key_icons != 0, forKey: "keyIcons")
+        rememberEyes()
+        fitPanel()
+        catView.needsDisplay = true
+    }
+
     private func setupStatusItem() {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         if let button = statusItem.button {
@@ -295,6 +341,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func fill(_ menu: NSMenu) {
         add(Strings.statistics + "…", #selector(openStatistics), to: menu)
         add(Strings.randomCat, #selector(randomCat), to: menu)
+        add(Strings.saveCat + "…", #selector(saveCat), to: menu)
+        add(Strings.savedCats + "…", #selector(showLibrary), to: menu)
         menu.addItem(.separator())
 
         let catMenu = addSubmenu(Strings.cat, to: menu)
@@ -469,6 +517,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         defaults.set(Bool.random(), forKey: "keyIcons")
         applyCatSettings()
         cat_shuffle_odd_eyes(cat)
+        rememberEyes()
     }
 
     @objc private func toggleDesk() {
@@ -510,7 +559,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         defaults.set(sender.tag % 100, forKey: "color\(sender.tag / 100)")
         applyCatSettings()
         if sender.tag == Int(CAT_PART_LETTERS) * 100 + Int(CAT_LETTER_CUSTOM) { showLetterColorPanel() }
-        if sender.tag == Int(CAT_PART_EYES) * 100 + Int(CAT_EYE_COLORS) - 1 { cat_shuffle_odd_eyes(cat) } // new odd eyes
+        if sender.tag == Int(CAT_PART_EYES) * 100 + Int(CAT_EYE_COLORS) - 1 {
+            cat_shuffle_odd_eyes(cat)
+            rememberEyes()
+        }
     }
 
     /// Any colour for the letters: the system colour panel, applied as it changes.
