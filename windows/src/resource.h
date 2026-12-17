@@ -25,3 +25,5 @@
 #define IDC_CONTROLS 308
 #define IDC_ENABLED 309
 #define IDC_CLEAR 310
+#define IDC_PERIOD 311
+#define IDC_END_DATE 312
