@@ -340,7 +340,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// the names of keys, the drawing, the window.
     private func fill(_ menu: NSMenu) {
         add(Strings.statistics + "…", #selector(openStatistics), to: menu)
-        add(Strings.randomCat, #selector(randomCat), to: menu)
         add(Strings.saveCat + "…", #selector(saveCat), to: menu)
         add(Strings.savedCats + "…", #selector(showLibrary), to: menu)
         menu.addItem(.separator())
@@ -355,6 +354,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         addChoices(Strings.restNames(leftHanded: leftHanded), chosen: defaults.integer(forKey: "rest"),
                    #selector(chooseRest(_:)), to: addSubmenu(Strings.rest, to: catMenu))
         add(Strings.leftHanded, #selector(toggleLeftHanded), on: leftHanded, to: catMenu)
+        catMenu.addItem(.separator())
+        add(Strings.randomCat, #selector(randomCat), to: catMenu)
 
         let placeMenu = addSubmenu(Strings.workplace, to: menu)
         addChoices(Strings.views, chosen: defaults.bool(forKey: "perspective") ? 1 : 0,
