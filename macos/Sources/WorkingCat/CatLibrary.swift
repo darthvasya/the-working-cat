@@ -38,6 +38,10 @@ private struct SavedCat: Codable {
 
 @MainActor
 final class CatLibrary: NSObject, ObservableObject, NSWindowDelegate {
+    static func diaryPortrait(_ cat: OpaquePointer) -> NSImage? {
+        SavedCat(name: "", look: cat_capture_look(cat)).picture(scale: 5)
+    }
+
     private let cat: OpaquePointer
     private let apply: (CatLook) -> Void
     private let key = "savedCatsV1"

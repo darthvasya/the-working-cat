@@ -54,6 +54,7 @@ private struct DiaryFile {
 
 @MainActor
 final class Statistics: NSObject, NSWindowDelegate, ObservableObject {
+    fileprivate let cat: OpaquePointer
     fileprivate let stats: OpaquePointer
     private let file = DiaryFile()
     private var window: NSWindow?
@@ -63,6 +64,7 @@ final class Statistics: NSObject, NSWindowDelegate, ObservableObject {
     @Published fileprivate private(set) var enabled = UserDefaults.standard.bool(forKey: enabledKey)
 
     init(cat: OpaquePointer) {
+        self.cat = cat
         stats = cat_stats_start(cat)
         super.init()
         load()
@@ -143,10 +145,12 @@ final class Statistics: NSObject, NSWindowDelegate, ObservableObject {
 /// What the window shows. A plain object instead of @State, which is a macro in
 /// the newest SDKs and cannot be built without full Xcode.
 @MainActor
-private final class DiaryState: ObservableObject {
+final class DiaryState: ObservableObject {
     @Published var today = cat_stats_today()
     @Published var period = CatPeriod(mode: CAT_PERIOD_DAY, first: cat_stats_today(), last: cat_stats_today())
     @Published var group = 0
+    @Published var tab = 0
+    @Published var awardPage = 0
     @Published var report = CatReport()
     @Published var hover: Int?
     @Published var ranks: [CatKeyCount] = []
@@ -154,18 +158,20 @@ private final class DiaryState: ObservableObject {
     @Published var confirmingClear = false
 }
 
-private struct Diary: View {
+@MainActor
+struct Diary: View {
     @ObservedObject var diary: Statistics
     @ObservedObject var state: DiaryState
-    private var period: CatPeriod { state.period }
+    var period: CatPeriod { state.period }
     private var hourly: Bool { period.first == period.last }
     private var showYear: Bool { period.first / 10000 != period.last / 10000 }
     private var group: Int { state.group }
-    private var report: CatReport { state.report }
+    var report: CatReport { state.report }
     private var hover: Int? { state.hover }
     private var ranks: [CatKeyCount] { state.ranks }
-    private var stats: OpaquePointer { diary.stats }
-    private let tr = Strings.pick
+    var stats: OpaquePointer { diary.stats }
+    var portrait: NSImage? { CatLibrary.diaryPortrait(diary.cat) }
+    let tr = Strings.pick
     private let ginger = Color(red: 0.95, green: 0.54, blue: 0.26)
     private let teal = Color(red: 0.14, green: 0.62, blue: 0.59)
 
@@ -180,7 +186,7 @@ private struct Diary: View {
         return calendar.date(from: DateComponents(year: d / 10000, month: d / 100 % 100, day: d % 100, hour: 12)) ?? Date()
     }
 
-    private func label(_ d: Int32, year: Bool = false) -> String {
+    func label(_ d: Int32, year: Bool = false) -> String {
         String(format: year ? "%02d.%02d.%04d" : "%02d.%02d", d % 100, d / 100 % 100, d / 10000)
     }
 
@@ -255,7 +261,7 @@ private struct Diary: View {
                 }
                 Button("›") { select(shift(1)) }.disabled(shift(1).first == period.first)
                 Spacer()
-                Text(group == 0 ? tr("Active days  ", "Активных дней  ") + String(report.active_days)
+                Text(state.tab != 2 ? tr("Active days  ", "Активных дней  ") + String(report.active_days)
                                 : tr("Ranked days  ", "Дней в рейтинге  ") + String(report.ranked_days))
                     .foregroundColor(.secondary)
             }
@@ -265,13 +271,13 @@ private struct Diary: View {
     private var hint: String {
         if diary.storageError { return tr("Cannot read or save the history", "Не удаётся прочитать или сохранить историю") }
         if !diary.enabled { return tr("The diary is off, nothing is counted", "Дневник выключен, ничего не считается") }
-        return group == 0 ? tr("Local counts only. No typed text.", "Только локальные счётчики, без текста")
+        return state.tab != 2 ? tr("Local counts only. No typed text.", "Только локальные счётчики, без текста")
                           : tr("Base labels without modifiers", "По раскладке без модификаторов")
     }
 
     private func refresh() {
         state.report = cat_stats_summary(stats, period)
-        if group != 0 {
+        if state.tab == 2 && group != 0 {
             var entries = Array(repeating: CatKeyCount(), count: Int(CAT_STATS_MAX_RANKS))
             let n = cat_stats_period_ranking(stats, period, Int32(group), &entries)
             state.ranks = Array(entries.prefix(Int(n)))
@@ -281,16 +287,30 @@ private struct Diary: View {
     var body: some View {
         VStack(spacing: 14) {
             navigation
-            Picker("", selection: $state.group) {
+            Picker("", selection: $state.tab) {
                 Text(tr("Overview", "Обзор")).tag(0)
-                Text(tr("Letters", "Буквы")).tag(1)
-                Text(tr("Digits and symbols", "Цифры и знаки")).tag(2)
-                Text(tr("Special keys", "Служебные")).tag(3)
+                Text(tr("Speed", "Скорость")).tag(1)
+                Text(tr("Keyboard", "Клавиатура")).tag(2)
+                Text(tr("Patterns", "Ритм")).tag(3)
+                Text(tr("Awards", "Награды")).tag(4)
+                Text(tr("Wrapped", "Итоги")).tag(5)
             }.labelsHidden().pickerStyle(.segmented)
-            if group == 0 {
-                overview
-            } else {
-                ranking
+            switch state.tab {
+            case 1: speedPage
+            case 2:
+                VStack {
+                    Picker("", selection: $state.group) {
+                        Text(tr("Heatmap", "Карта клавиш")).tag(0)
+                        Text(tr("Letters", "Буквы")).tag(1)
+                        Text(tr("Digits and symbols", "Цифры и знаки")).tag(2)
+                        Text(tr("Special keys", "Служебные")).tag(3)
+                    }.labelsHidden().pickerStyle(.segmented)
+                    if group == 0 { keyboardPage } else { ranking }
+                }
+            case 3: patternPage
+            case 4: awardPage
+            case 5: wrappedPage
+            default: overview
             }
             HStack {
                 Toggle(tr("Keep the diary", "Вести дневник"), isOn: Binding(
@@ -319,6 +339,7 @@ private struct Diary: View {
         .padding(20).frame(width: 620, height: 607)
         .onAppear { reset() }
         .onChange(of: group) { _ in state.hover = nil; refresh() }
+        .onChange(of: state.tab) { _ in state.hover = nil; refresh() }
         .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { _ in
             let today = cat_stats_today()
             if state.today != today {
@@ -340,7 +361,7 @@ private struct Diary: View {
         }.card()
     }
 
-    private func row(_ title: String, _ value: String) -> some View {
+    func row(_ title: String, _ value: String) -> some View {
         HStack {
             Text(title).foregroundColor(.secondary)
             Spacer()
@@ -469,7 +490,7 @@ private struct Diary: View {
     }
 }
 
-private extension View {
+extension View {
     func card() -> some View {
         padding(14).frame(maxWidth: .infinity, alignment: .leading)
             .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 12))
