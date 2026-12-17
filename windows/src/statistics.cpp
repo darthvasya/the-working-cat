@@ -5,6 +5,7 @@
 #include "resource.h"
 
 #include <windowsx.h>
+#include <commctrl.h>
 #include <shlobj.h>
 #include <algorithm>
 #include <cmath>
@@ -14,18 +15,21 @@
 namespace {
 constexpr wchar_t kPath[] = L"Software\\TheWorkingCat";
 constexpr wchar_t kEnabled[] = L"StatsEnabled"; // counting is off until the user turns the diary on
+constexpr wchar_t kLegacyHistory[] = L"DailyStatsV1";
 CatStats *stats;
 HWND window;
 HICON catIcon;
 bool ru, storageError;
 bool locked; // the old history can be neither read nor set aside: do not write over it
 DWORD enabled;
-int today, selected, selectedDate, group, hover = -1;
+int today, group, hover = -1;
+bool updatingDates;
+CatPeriod period;
 CatReport report;
 
 const wchar_t *Tr(const wchar_t *en, const wchar_t *rus) { return ru ? rus : en; }
 
-std::wstring Number(uint32_t value) {
+std::wstring Number(uint64_t value) {
     auto s = std::to_wstring(value);
     for (int i = static_cast<int>(s.size()) - 3; i > 0; i -= 3) s.insert(i, ru ? L" " : L",");
     return s;
@@ -45,6 +49,19 @@ std::wstring DiaryPath(const std::wstring &name) {
 }
 
 enum class Load { Ok, None, Failed };
+
+// Early builds used the same day records in the registry. Read them only
+// when no file exists. Normal saves always use the current snapshot filter.
+Load ReadLegacyDiary(std::vector<BYTE> *bytes) {
+    DWORD size = 0;
+    LSTATUS result = RegGetValueW(HKEY_CURRENT_USER, kPath, kLegacyHistory, RRF_RT_REG_BINARY,
+                                  nullptr, nullptr, &size);
+    if (result == ERROR_FILE_NOT_FOUND || result == ERROR_PATH_NOT_FOUND) return Load::None;
+    if (result != ERROR_SUCCESS || !size || size > 128 * 1024 * 1024) return Load::Failed;
+    bytes->resize(size);
+    return RegGetValueW(HKEY_CURRENT_USER, kPath, kLegacyHistory, RRF_RT_REG_BINARY,
+                        nullptr, bytes->data(), &size) == ERROR_SUCCESS ? Load::Ok : Load::Failed;
+}
 
 Load ReadDiary(std::vector<BYTE> *bytes) {
     const std::wstring path = DiaryPath(L"diary.bin");
@@ -91,6 +108,8 @@ bool SetDiaryAside() {
 
 // Deletes everything about the diary, the files set aside too.
 bool DeleteDiary() {
+    LSTATUS status = RegDeleteKeyValueW(HKEY_CURRENT_USER, kPath, kLegacyHistory);
+    if (status != ERROR_SUCCESS && status != ERROR_FILE_NOT_FOUND && status != ERROR_PATH_NOT_FOUND) return false;
     const std::wstring pattern = DiaryPath(L"diary*");
     if (pattern.empty()) return false;
     WIN32_FIND_DATAW found;
@@ -108,37 +127,78 @@ bool DeleteDiary() {
     return ok;
 }
 
-void SelectDay(int index) {
-    int date = cat_stats_date(stats, index);
-    if (!date) return;
-    selected = index;
-    selectedDate = date;
-    SendDlgItemMessageW(window, IDC_DATE, CB_SETCURSEL, index, 0);
-    EnableWindow(GetDlgItem(window, IDC_PREVIOUS), cat_stats_date(stats, index + 1) != 0);
-    EnableWindow(GetDlgItem(window, IDC_NEXT), index > 0);
-    EnableWindow(GetDlgItem(window, IDC_TODAY), index > 0);
-    report = cat_stats_report(stats, date);
+SYSTEMTIME CalendarDate(int date) {
+    SYSTEMTIME t{};
+    t.wYear = static_cast<WORD>(date / 10000);
+    t.wMonth = static_cast<WORD>(date / 100 % 100);
+    t.wDay = static_cast<WORD>(date % 100);
+    return t;
+}
+
+std::wstring DateLabel(int date, bool year = false) {
+    wchar_t result[16];
+    swprintf(result, 16, year ? L"%02d.%02d.%04d" : L"%02d.%02d", date % 100, date / 100 % 100, date / 10000);
+    return result;
+}
+
+void SelectPeriod(CatPeriod next) {
+    period = next;
+    hover = -1;
+    report = cat_stats_summary(stats, period);
+    updatingDates = true;
+    const bool day = period.mode == CAT_PERIOD_DAY, all = period.mode == CAT_PERIOD_ALL;
+    const bool week = period.mode >= CAT_PERIOD_THIS_WEEK && period.mode <= CAT_PERIOD_WEEK;
+    SendDlgItemMessageW(window, IDC_PERIOD, CB_SETCURSEL, period.mode, 0);
+    SYSTEMTIME bounds[] = {CalendarDate(19000101),
+        CalendarDate(week ? cat_stats_period(stats, CAT_PERIOD_THIS_WEEK, 0, 0, today).last : today)};
+    for (int id : {IDC_DATE, IDC_END_DATE}) {
+        HWND picker = GetDlgItem(window, id);
+        SYSTEMTIME value = CalendarDate(id == IDC_DATE ? period.first : period.last);
+        DateTime_SetRange(picker, GDTR_MIN | GDTR_MAX, bounds);
+        DateTime_SetSystemtime(picker, GDT_VALID, &value);
+        EnableWindow(picker, !all);
+    }
+    ShowWindow(GetDlgItem(window, IDC_END_DATE), day ? SW_HIDE : SW_SHOW);
+    RECT field{36, 28, day ? 222 : 122, 43};
+    MapDialogRect(window, &field);
+    MoveWindow(GetDlgItem(window, IDC_DATE), field.left, field.top, field.right - field.left, field.bottom - field.top, TRUE);
+    EnableWindow(GetDlgItem(window, IDC_PREVIOUS), cat_stats_shift(stats, period, -1, today).first != period.first);
+    EnableWindow(GetDlgItem(window, IDC_NEXT), cat_stats_shift(stats, period, 1, today).first != period.first);
+    EnableWindow(GetDlgItem(window, IDC_TODAY), !day || period.first != today);
+    updatingDates = false;
     InvalidateRect(window, nullptr, FALSE);
 }
 
-void LoadDates(int keepDate = 0) {
-    today = cat_stats_today();
-    SendDlgItemMessageW(window, IDC_DATE, CB_RESETCONTENT, 0, 0);
-    int target = 0;
-    for (int i = 0; int date = cat_stats_date(stats, i); ++i) {
-        wchar_t label[32];
-        swprintf(label, 32, L"%02d.%02d.%04d", date % 100, date / 100 % 100, date / 10000);
-        SendDlgItemMessageW(window, IDC_DATE, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(label));
-        if (date == keepDate) target = i;
+void ChooseMode(int mode) {
+    int first = period.first;
+    if (mode == CAT_PERIOD_DAY && period.last >= today) first = today;
+    auto next = cat_stats_period(stats, mode, first, period.last, today);
+    if (mode == CAT_PERIOD_WEEK) next.mode = mode; // allow picking any week on the calendar
+    SelectPeriod(next);
+}
+
+void DateChanged(int id, int value) {
+    if (period.mode == CAT_PERIOD_ALL) return;
+    if (period.mode == CAT_PERIOD_RANGE) {
+        int first = id == IDC_DATE ? value : std::min(value, period.first);
+        int last = id == IDC_END_DATE ? value : std::max(value, period.last);
+        SelectPeriod(cat_stats_period(stats, CAT_PERIOD_RANGE, first, last, today));
+    } else {
+        int mode = period.mode == CAT_PERIOD_DAY ? CAT_PERIOD_DAY : CAT_PERIOD_WEEK;
+        SelectPeriod(cat_stats_period(stats, mode, value, value, today));
     }
-    SelectDay(target);
+}
+
+void ResetPeriod() {
+    today = cat_stats_today();
+    SelectPeriod(cat_stats_period(stats, CAT_PERIOD_DAY, today, today, today));
 }
 
 constexpr COLORREF ink = RGB(55, 42, 57), muted = RGB(108, 94, 103), white = RGB(255, 255, 255);
 constexpr COLORREF paper = RGB(249, 246, 242), ginger = RGB(242, 137, 67), teal = RGB(36, 159, 150);
 constexpr COLORREF line = RGB(234, 229, 226);
 
-// Draw in a 600 x 520 coordinate space, scaled to the dialog's current DPI.
+// Draw in a 600 x 600 coordinate space, scaled to the dialog's current DPI.
 struct Canvas {
     HDC dc;
     double sx, sy;
@@ -160,7 +220,7 @@ struct Canvas {
         SelectObject(dc, old);
         DeleteObject(font);
     }
-    void Metric(int x, const wchar_t *name, uint32_t value, COLORREF dot) {
+    void Metric(int x, const wchar_t *name, uint64_t value, COLORREF dot) {
         Box(x, 61, 180, 78, white, 12);
         Box(x + 16, 79, 10, 10, dot, 5);
         Label(x + 33, 72, 143, name, 14, muted, FW_SEMIBOLD);
@@ -168,20 +228,20 @@ struct Canvas {
     }
     void Row(int x, int y, const wchar_t *name, const std::wstring &value) {
         Label(x, y, 150, name, 14, muted);
-        Label(x + 110, y, 130, value, 14, ink, FW_SEMIBOLD, DT_RIGHT);
+        Label(x + 85, y, 155, value, value.size() > 19 ? 12 : 14, ink, FW_SEMIBOLD, DT_RIGHT);
     }
 };
 
 void DrawRanking(Canvas &c) {
     CatKeyCount ranks[CAT_STATS_MAX_RANKS];
-    int count = cat_stats_ranking(stats, selectedDate, group, ranks);
-    uint32_t total = 0;
+    int count = cat_stats_period_ranking(stats, period, group, ranks);
+    uint64_t total = 0;
     for (int i = 0; i < count; ++i) total += ranks[i].count;
     c.Box(20, 61, 560, 423, white, 12);
     c.Label(38, 73, 310, Tr(L"Key frequency", L"Частота нажатий"), 18, ink, FW_BOLD);
     c.Label(340, 75, 222, Tr(L"Total   ", L"Всего   ") + Number(total), 15, muted, FW_SEMIBOLD, DT_RIGHT);
     if (!count) {
-        if (cat_stats_ranking_ready(stats, selectedDate)) {
+        if (report.ranked_days) {
             c.Label(35, 245, 530, Tr(L"No presses in this group", L"В этой группе пока нет нажатий"),
                     16, muted, FW_NORMAL, DT_CENTER);
         } else { // see CAT_STATS_RANKING_MIN
@@ -209,10 +269,14 @@ void DrawRanking(Canvas &c) {
 
 void DrawReport(Canvas &c) {
     const auto &r = report;
-    c.Box(0, 0, 600, 560, paper);
+    c.Box(0, 0, 600, 600, paper);
     DrawIconEx(c.dc, c.X(20), c.Y(14), catIcon, c.X(34), c.Y(34), 0, nullptr, DI_NORMAL);
     c.Label(63, 17, 185, Tr(L"Cat diary", L"Дневник котика"), 20, ink, FW_BOLD);
-    SetViewportOrgEx(c.dc, 0, c.Y(40), nullptr);
+    if (period.mode != CAT_PERIOD_DAY)
+        c.Label(203, 62, 24, L"–", 15, muted, FW_NORMAL, DT_CENTER);
+    const auto days = group ? Tr(L"Ranked days  ", L"Дней в рейтинге  ") : Tr(L"Active days  ", L"Активных дней  ");
+    c.Label(414, 62, 166, days + Number(group ? r.ranked_days : r.active_days), 14, muted, FW_SEMIBOLD, DT_RIGHT);
+    SetViewportOrgEx(c.dc, 0, c.Y(80), nullptr);
     const auto hint = !enabled ? Tr(L"The diary is off, nothing is counted", L"Дневник выключен, ничего не считается")
                       : group ? Tr(L"Base labels without modifiers", L"По раскладке без модификаторов")
                               : Tr(L"Local counts only. No typed text.", L"Только локальные счётчики, без текста");
@@ -227,38 +291,52 @@ void DrawReport(Canvas &c) {
     c.Metric(400, Tr(L"Active minutes", L"Активные минуты"), r.active_minutes, ink);
 
     c.Box(20, 150, 560, 170, white, 12);
-    c.Label(38, 161, 160, Tr(L"By hour", L"По часам"), 17, ink, FW_BOLD);
-    const int h = hover < 0 ? r.peak_hour : hover;
+    const bool hourly = period.first == period.last;
+    const bool grouped = r.buckets[0].first != r.buckets[0].last;
+    const auto title = hourly ? Tr(L"By hour", L"По часам") : grouped ? Tr(L"By period", L"По периодам")
+                                                                     : Tr(L"By day", L"По дням");
+    c.Label(38, 161, 130, title, 17, ink, FW_BOLD);
+    const int h = hover < 0 ? r.peak_index : hover;
     if (h >= 0) {
-        auto label = (hover < 0 ? Tr(L"Peak  ", L"Пик  ") : L"") + TimeLabel(h * 60) +
-                     L"   ·   " + Tr(L"Keys  ", L"Клавиши  ") + Number(r.hours[h].keys) +
-                     L"   ·   " + Tr(L"Clicks  ", L"Клики  ") + Number(r.hours[h].clicks);
-        c.Label(155, 163, 407, label, 14, muted, FW_NORMAL, DT_RIGHT);
+        const auto &bar = r.buckets[h];
+        const bool years = period.first / 10000 != period.last / 10000;
+        auto when = hourly ? TimeLabel(h * 60) : DateLabel(bar.first, years);
+        if (bar.last != bar.first) when += L"–" + DateLabel(bar.last, years);
+        auto label = (hover < 0 ? Tr(L"Peak  ", L"Пик  ") : L"") + when +
+                     L"   ·   " + Tr(L"Keys  ", L"Клавиши  ") + Number(bar.keys) +
+                     L"   ·   " + Tr(L"Clicks  ", L"Клики  ") + Number(bar.clicks);
+        c.Label(158, 163, 404, label, label.size() > 49 ? 12 : 14, muted, FW_NORMAL, DT_RIGHT);
     } else {
         c.Label(180, 163, 382, Tr(L"No keys or clicks yet", L"Пока нет нажатий и кликов"), 14, muted, FW_NORMAL, DT_RIGHT);
     }
-    uint32_t top = 1;
-    if (r.peak_hour >= 0) top = std::max(1u, r.hours[r.peak_hour].keys + r.hours[r.peak_hour].clicks);
+    const auto peak = cat_report_bucket(&r, r.peak_index);
+    const double top = std::max(1.0, static_cast<double>(peak.keys + peak.clicks));
     for (int y : {200, 242, 284}) c.Box(36, y, 528, 1, line);
-    for (int i = 0; i < 24; ++i) {
-        int x = 36 + i * 22;
-        auto bucket = r.hours[i];
-        if (i == hover) c.Box(x, 194, 22, 94, paper, 4);
-        int height = static_cast<int>(std::round(84.0 * (bucket.keys + bucket.clicks) / top));
+    for (int i = 0; i < r.bucket_count; ++i) {
+        int x = 36 + i * 528 / r.bucket_count;
+        int width = (i + 1) * 528 / r.bucket_count - (x - 36);
+        int barWidth = std::min(42, width * 2 / 3), left = x + (width - barWidth) / 2;
+        auto bucket = r.buckets[i];
+        if (i == hover) c.Box(x, 194, width, 94, paper, 4);
         int keys = static_cast<int>(std::round(84.0 * bucket.keys / top));
+        int clicks = static_cast<int>(std::round(84.0 * bucket.clicks / top));
         if (bucket.keys) keys = std::max(2, keys);
-        if (bucket.clicks) height = std::max(keys + 2, height);
-        if (keys) c.Box(x + 4, 284 - keys, 14, keys, ginger, 2);
-        if (bucket.clicks) c.Box(x + 4, 284 - height, 14, height - keys, teal, 2);
-        if (i % 3 == 0 || i == 23)
-            c.Label(x - 9, 288, 40, TimeLabel(i * 60).substr(0, 2), 12, muted, FW_NORMAL, DT_CENTER);
+        if (bucket.clicks) clicks = std::max(2, clicks);
+        if (keys) c.Box(left, 284 - keys, barWidth, keys, ginger, 2);
+        if (clicks) c.Box(left, 284 - keys - clicks, barWidth, clicks, teal, 2);
+        int step = hourly ? 3 : (r.bucket_count + 8) / 9;
+        if (i % step == 0 || (hourly && i == 23)) {
+            auto text = hourly ? TimeLabel(i * 60).substr(0, 2) : DateLabel(bucket.first);
+            c.Label(x + width / 2 - 25, 288, 50, text, 12, muted, FW_NORMAL, DT_CENTER);
+        }
     }
 
     c.Box(20, 331, 275, 153, white, 12);
     c.Label(38, 341, 230, Tr(L"Typing", L"Клавиатура"), 17, ink, FW_BOLD);
     const auto minute = Tr(L" min", L" мин");
-    c.Row(38, 372, Tr(L"Best minute", L"Лучшая минута"),
-          r.peak_keys ? TimeLabel(r.peak_minute) + L"   ·   " + Number(r.peak_keys) : L"—");
+    const auto best = hourly ? L"" : DateLabel(r.peak_date, period.first / 10000 != period.last / 10000) + L" ";
+    c.Row(38, 372, hourly ? Tr(L"Best minute", L"Лучшая минута") : Tr(L"Best min", L"Рекорд/мин"),
+          r.peak_keys ? best + TimeLabel(r.peak_minute) + L" · " + Number(r.peak_keys) : L"—");
     c.Row(38, 399, Tr(L"Longest active run", L"Активность подряд"), Number(r.longest_run) + minute);
     c.Row(38, 426, Tr(L"Left / right paw", L"Лапки  Л / П"), Number(r.left_paw) + L" / " + Number(r.keys - r.left_paw));
     c.Box(38, 458, 239, 7, r.keys ? ink : line, 3);
@@ -284,7 +362,7 @@ void Paint(HWND hwnd) {
     SelectObject(buffer, GetStockObject(NULL_PEN));
     SelectObject(buffer, GetStockObject(DC_BRUSH));
     SetBkMode(buffer, TRANSPARENT);
-    Canvas canvas{buffer, client.right / 600.0, client.bottom / 560.0};
+    Canvas canvas{buffer, client.right / 600.0, client.bottom / 600.0};
     DrawReport(canvas);
     SetViewportOrgEx(buffer, 0, 0, nullptr);
     BitBlt(dc, 0, 0, client.right, client.bottom, buffer, 0, 0, SRCCOPY);
@@ -322,9 +400,17 @@ INT_PTR CALLBACK StatsDialog(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) 
         SetDlgItemTextW(hwnd, IDC_ENABLED, Tr(L"Keep the diary", L"Вести дневник"));
         SetDlgItemTextW(hwnd, IDC_CLEAR, Tr(L"Clear history…", L"Очистить…"));
         CheckDlgButton(hwnd, IDC_ENABLED, enabled ? BST_CHECKED : BST_UNCHECKED);
+        for (auto label : {Tr(L"Day", L"День"), Tr(L"This week", L"Текущая неделя"),
+                           Tr(L"Last week", L"Прошлая неделя"), Tr(L"Week by date", L"Неделя по дате"),
+                           Tr(L"Date range", L"Период"), Tr(L"All time", L"За всё время")})
+            SendDlgItemMessageW(hwnd, IDC_PERIOD, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(label));
+        for (int id : {IDC_DATE, IDC_END_DATE}) {
+            DateTime_SetFormat(GetDlgItem(hwnd, id), L"dd.MM.yyyy");
+            DateTime_SetMonthCalStyle(GetDlgItem(hwnd, id), MCS_WEEKNUMBERS);
+        }
         group = 0;
         CheckRadioButton(hwnd, IDC_OVERVIEW, IDC_CONTROLS, IDC_OVERVIEW);
-        LoadDates();
+        ResetPeriod();
         SetTimer(hwnd, 1, 1000, nullptr);
         return TRUE;
     case WM_COMMAND:
@@ -354,29 +440,44 @@ INT_PTR CALLBACK StatsDialog(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) 
                 if (DeleteDiary()) {
                     cat_stats_clear(stats);
                     locked = storageError = false;
-                    LoadDates();
+                    ResetPeriod();
                 } else {
                     MessageBoxW(hwnd, Tr(L"Cannot delete history", L"Не удалось удалить историю"),
                                 L"The Working Cat", MB_ICONERROR);
                 }
             }
             break;
-        case IDC_PREVIOUS: SelectDay(selected + 1); break;
-        case IDC_NEXT: SelectDay(selected - 1); break;
-        case IDC_TODAY: SelectDay(0); break;
-        case IDC_DATE:
+        case IDC_PREVIOUS: SelectPeriod(cat_stats_shift(stats, period, -1, today)); break;
+        case IDC_NEXT: SelectPeriod(cat_stats_shift(stats, period, 1, today)); break;
+        case IDC_TODAY: ResetPeriod(); break;
+        case IDC_PERIOD:
             if (HIWORD(wParam) == CBN_SELCHANGE)
-                SelectDay(static_cast<int>(SendDlgItemMessageW(hwnd, IDC_DATE, CB_GETCURSEL, 0, 0)));
+                ChooseMode(static_cast<int>(SendDlgItemMessageW(hwnd, IDC_PERIOD, CB_GETCURSEL, 0, 0)));
             break;
         case IDCANCEL: DestroyWindow(hwnd); break;
         default: return FALSE;
         }
         return TRUE;
+    case WM_NOTIFY: {
+        const auto *header = reinterpret_cast<NMHDR *>(lParam);
+        if (header->idFrom != IDC_DATE && header->idFrom != IDC_END_DATE) return FALSE;
+        if (header->code == DTN_DROPDOWN) {
+            HWND calendar = DateTime_GetMonthCal(header->hwndFrom);
+            if (calendar) MonthCal_SetFirstDayOfWeek(calendar, 0); // Monday, like the week presets
+        } else if (header->code == DTN_DATETIMECHANGE && !updatingDates && today) {
+            const auto &t = reinterpret_cast<NMDATETIMECHANGE *>(lParam)->st;
+            DateChanged(static_cast<int>(header->idFrom), t.wYear * 10000 + t.wMonth * 100 + t.wDay);
+        }
+        return FALSE;
+    }
     case WM_TIMER:
         if (today != cat_stats_today()) {
-            LoadDates(selected ? selectedDate : 0);
-        } else if (!selected && !IsIconic(hwnd)) {
-            CatReport updated = cat_stats_report(stats, today);
+            bool follow = period.mode == CAT_PERIOD_DAY && period.first == today;
+            today = cat_stats_today();
+            if (follow) ResetPeriod();
+            else SelectPeriod(cat_stats_period(stats, period.mode, period.first, period.last, today));
+        } else if (period.last >= today && !IsIconic(hwnd)) {
+            CatReport updated = cat_stats_summary(stats, period);
             if (memcmp(&updated, &report, sizeof(report)) != 0) {
                 report = updated;
                 InvalidateRect(hwnd, nullptr, FALSE);
@@ -387,9 +488,9 @@ INT_PTR CALLBACK StatsDialog(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) 
         RECT client;
         GetClientRect(hwnd, &client);
         int x = MulDiv(GET_X_LPARAM(lParam), 600, client.right) - 36;
-        int y = MulDiv(GET_Y_LPARAM(lParam), 560, client.bottom) - 40;
+        int y = MulDiv(GET_Y_LPARAM(lParam), 600, client.bottom) - 80;
         if (group) return FALSE;
-        int hour = x >= 0 && x < 528 && y >= 194 && y <= 288 ? x / 22 : -1;
+        int hour = x >= 0 && x < 528 && y >= 194 && y <= 288 ? x * report.bucket_count / 528 : -1;
         if (hour != hover) {
             hover = hour;
             TRACKMOUSEEVENT track{sizeof(track), TME_LEAVE, hwnd, 0};
@@ -431,7 +532,12 @@ void StartStatistics(CatState *cat) {
     cat_stats_set_enabled(stats, enabled);
     std::vector<BYTE> bytes;
     const Load result = ReadDiary(&bytes);
-    if (result == Load::None) return;
+    if (result == Load::None) {
+        const Load legacy = ReadLegacyDiary(&bytes);
+        if (legacy != Load::None)
+            locked = storageError = legacy != Load::Ok || !cat_stats_restore(stats, bytes.data(), bytes.size());
+        return;
+    }
     if (result == Load::Ok && cat_stats_restore(stats, bytes.data(), bytes.size())) return;
     // A file that cannot be understood is kept aside, never overwritten.
     locked = storageError = result == Load::Failed || !SetDiaryAside();
@@ -449,7 +555,11 @@ void SaveStatistics() {
 void ShowStatistics(HINSTANCE instance, HICON icon, bool russian) {
     ru = russian;
     catIcon = icon;
-    if (!window) CreateDialogW(instance, MAKEINTRESOURCEW(IDD_STATS), nullptr, StatsDialog);
+    if (!window) {
+        INITCOMMONCONTROLSEX controls{sizeof(controls), ICC_DATE_CLASSES};
+        InitCommonControlsEx(&controls);
+        CreateDialogW(instance, MAKEINTRESOURCEW(IDD_STATS), nullptr, StatsDialog);
+    }
     if (window) {
         ShowWindow(window, SW_RESTORE);
         SetForegroundWindow(window);

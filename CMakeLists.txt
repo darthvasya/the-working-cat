@@ -35,7 +35,7 @@ endif()
 
 if(WIN32)
   add_executable(WorkingCat WIN32 windows/src/main.cpp windows/src/statistics.cpp windows/res/app.rc)
-  target_link_libraries(WorkingCat PRIVATE catcore user32 gdi32 shell32 advapi32 comdlg32)
+  target_link_libraries(WorkingCat PRIVATE catcore user32 gdi32 shell32 advapi32 comdlg32 comctl32)
   target_compile_definitions(WorkingCat PRIVATE UNICODE _UNICODE)
   target_sources(WorkingCat PRIVATE windows/src/cat_library.cpp)
   set_target_properties(WorkingCat PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)

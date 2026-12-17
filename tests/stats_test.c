@@ -11,7 +11,7 @@ static void test_days(void) {
     CatStats *s = cat_stats_start(cat);
     assert(cat_stats_date(s, 0) == cat_stats_today());
     assert(!cat_stats_date(s, 1));
-    assert(cat_stats_report(s, 20241231).peak_hour == -1);
+    assert(cat_stats_report(s, 20241231).peak_index == -1);
 
     cat_stats_record_at(s, KEY_LEFT_PAW, 20241231, 1439);
     cat_stats_record_at(s, KEY_RIGHT_PAW, 20250101, 0);
@@ -24,12 +24,12 @@ static void test_days(void) {
     assert(cat_stats_date(s, 2) == 20241231);
     assert(cat_stats_date(s, 3) == 0);
     CatReport r = cat_stats_report(s, 20241231);
-    assert(r.keys == 1 && r.left_paw == 1 && r.left == 1 && r.peak_hour == 23);
+    assert(r.keys == 1 && r.left_paw == 1 && r.left == 1 && r.peak_index == 23);
     r = cat_stats_report(s, 20250101);
     assert(r.keys == 2 && !r.left_paw && r.right == 1 && r.scrolls == 1 && r.pets == 1);
     assert(r.active_minutes == 4 && r.longest_run == 3 && r.peak_minute == 0 && r.peak_keys == 2);
-    assert(cat_report_hour(&r, 0).keys == 2 && cat_report_hour(&r, 0).clicks == 1);
-    assert(!cat_report_hour(&r, -1).keys && !cat_report_hour(&r, 24).clicks);
+    assert(cat_report_bucket(&r, 0).keys == 2 && cat_report_bucket(&r, 0).clicks == 1);
+    assert(!cat_report_bucket(&r, -1).keys && !cat_report_bucket(&r, 24).clicks);
     cat_destroy(cat);
 }
 
@@ -122,7 +122,65 @@ static void test_input_and_restart(void) {
     cat_destroy(other);
 }
 
+static void test_periods(void) {
+    CatState *cat = cat_create(1);
+    CatStats *s = cat_stats_start(cat);
+    const int today = 20250105; /* Sunday */
+    CatPeriod week = cat_stats_period(s, CAT_PERIOD_THIS_WEEK, 0, 0, today);
+    assert(week.first == 20241230 && week.last == today);
+    CatPeriod prev = cat_stats_shift(s, week, -1, today);
+    assert(prev.mode == CAT_PERIOD_LAST_WEEK && prev.first == 20241223 && prev.last == 20241229);
+    assert(cat_stats_shift(s, prev, 1, today).first == week.first);
+    assert(cat_stats_shift(s, week, 1, today).first == week.first);
+    CatPeriod leap = cat_stats_period(s, CAT_PERIOD_WEEK, 20240229, 0, today);
+    assert(leap.first == 20240226 && leap.last == 20240303);
+    CatPeriod all = cat_stats_period(s, CAT_PERIOD_ALL, 0, 0, today);
+    assert(all.first == today && !cat_stats_summary(s, all).active_days);
+
+    cat_stats_record_at(s, CLICK_RIGHT, 20240229, 100);
+    cat_stats_record_at(s, KEY_LEFT_PAW, 20241230, 1439);
+    cat_stats_record_at(s, CLICK_MIDDLE, 20241231, 0);
+    cat_stats_record_at(s, CLICK_LEFT, 20241231, 1);
+    cat_stats_record_at(s, SCROLL, 20250102, 0);
+    cat_stats_record_at(s, PET, 20250105, 0);
+    CatReport r = cat_stats_summary(s, week);
+    assert(r.active_days == 4 && r.active_minutes == 5 && r.longest_run == 3);
+    assert(r.keys == 1 && r.left_paw == 1 && r.clicks == 2 && r.middle == 1 && !r.right);
+    assert(r.scrolls == 1 && r.pets == 1 && r.peak_date == 20241230 && r.peak_minute == 1439);
+    assert(r.bucket_count == 7 && r.peak_index == 1 && r.buckets[1].clicks == 2);
+    assert(r.buckets[2].first == 20250101 && r.buckets[2].keys == 0);
+    CatPeriod range = cat_stats_period(s, CAT_PERIOD_RANGE, 20241231, 20250102, today);
+    r = cat_stats_summary(s, range);
+    assert(r.active_days == 2 && !r.keys && !r.pets && r.scrolls == 1 && r.longest_run == 2);
+    assert(cat_stats_shift(s, range, 1, today).first == 20250103);
+    all = cat_stats_period(s, CAT_PERIOD_ALL, 0, 0, today);
+    r = cat_stats_summary(s, all);
+    assert(r.active_days == 5 && r.clicks == 3 && r.bucket_count <= CAT_CHART_MAX);
+    assert(r.buckets[0].first == 20240229 && r.buckets[r.bucket_count - 1].last == today);
+    uint64_t clicks = 0;
+    for (int i = 0; i < r.bucket_count; ++i) clicks += r.buckets[i].clicks;
+    assert(clicks == r.clicks);
+    CatPeriod day = cat_stats_period(s, CAT_PERIOD_DAY, today, today, today);
+    assert(cat_stats_shift(s, day, -1, today).first == 20250102);
+
+    CatKeyCount ranks[CAT_STATS_MAX_RANKS];
+    for (int i = 0; i < CAT_STATS_RANKING_MIN - 1; ++i) {
+        cat_stats_key_at(s, KEY_LEFT_PAW, "A", 20250101, 50);
+        cat_stats_key_at(s, KEY_LEFT_PAW, "B", 20250102, 60);
+    }
+    assert(!cat_stats_period_ranking(s, week, CAT_STATS_LETTERS, ranks));
+    cat_stats_key_at(s, KEY_LEFT_PAW, "A", 20250101, 50);
+    assert(cat_stats_period_ranking(s, week, CAT_STATS_LETTERS, ranks) == 1);
+    assert(!strcmp(ranks[0].label, "A") && ranks[0].count == CAT_STATS_RANKING_MIN);
+    cat_stats_key_at(s, KEY_LEFT_PAW, "A", 20250102, 60);
+    assert(cat_stats_period_ranking(s, week, CAT_STATS_LETTERS, ranks) == 2);
+    assert(ranks[0].count == CAT_STATS_RANKING_MIN + 1 && ranks[1].count == CAT_STATS_RANKING_MIN - 1);
+    assert(cat_stats_summary(s, week).ranked_days == 2);
+    cat_destroy(cat);
+}
+
 int main(void) {
+    test_periods();
     test_days();
     test_input_and_restart();
     return 0;

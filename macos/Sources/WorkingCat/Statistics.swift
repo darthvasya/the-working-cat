@@ -4,6 +4,7 @@ import CatCore
 
 /// Counting is off until the user turns the diary on.
 private let enabledKey = "statsEnabled"
+private let legacyHistoryKey = "dailyStatsV1"
 
 /// The history file: ~/Library/Application Support/WorkingCat/diary.bin.
 /// A file that cannot be understood is kept as "diary-damaged-….bin", never overwritten.
@@ -42,6 +43,7 @@ private struct DiaryFile {
 
     /// Everything about the diary, the files set aside too.
     func deleteAll() throws {
+        UserDefaults.standard.removeObject(forKey: legacyHistoryKey)
         let files = FileManager.default
         guard files.fileExists(atPath: folder.path) else { return }
         for name in try files.contentsOfDirectory(atPath: folder.path) where name.hasPrefix("diary") {
@@ -71,7 +73,15 @@ final class Statistics: NSObject, NSWindowDelegate, ObservableObject {
 
     private func load() {
         do {
-            guard let data = try file.read() else { return }
+            guard let data = try file.read() else {
+                // Early builds stored the same records in user defaults.
+                if let old = UserDefaults.standard.data(forKey: legacyHistoryKey),
+                   old.withUnsafeBytes({ cat_stats_restore(stats, $0.baseAddress, $0.count) }) == 0 {
+                    locked = true
+                    storageError = true
+                }
+                return
+            }
             if data.withUnsafeBytes({ cat_stats_restore(stats, $0.baseAddress, $0.count) }) == 0 { try file.setAside() }
         } catch {
             locked = true
@@ -134,8 +144,8 @@ final class Statistics: NSObject, NSWindowDelegate, ObservableObject {
 /// the newest SDKs and cannot be built without full Xcode.
 @MainActor
 private final class DiaryState: ObservableObject {
-    @Published var dates: [Int32] = []
-    @Published var date: Int32 = cat_stats_today()
+    @Published var today = cat_stats_today()
+    @Published var period = CatPeriod(mode: CAT_PERIOD_DAY, first: cat_stats_today(), last: cat_stats_today())
     @Published var group = 0
     @Published var report = CatReport()
     @Published var hover: Int?
@@ -147,8 +157,9 @@ private final class DiaryState: ObservableObject {
 private struct Diary: View {
     @ObservedObject var diary: Statistics
     @ObservedObject var state: DiaryState
-    private var dates: [Int32] { state.dates }
-    private var date: Int32 { state.date }
+    private var period: CatPeriod { state.period }
+    private var hourly: Bool { period.first == period.last }
+    private var showYear: Bool { period.first / 10000 != period.last / 10000 }
     private var group: Int { state.group }
     private var report: CatReport { state.report }
     private var hover: Int? { state.hover }
@@ -158,7 +169,98 @@ private struct Diary: View {
     private let ginger = Color(red: 0.95, green: 0.54, blue: 0.26)
     private let teal = Color(red: 0.14, green: 0.62, blue: 0.59)
 
-    private var index: Int { dates.firstIndex(of: date) ?? 0 }
+    private let calendar: Calendar = {
+        var cal = Calendar(identifier: .gregorian)
+        cal.firstWeekday = 2 // Monday
+        return cal
+    }()
+
+    private func localDate(_ day: Int32) -> Date {
+        let d = Int(day)
+        return calendar.date(from: DateComponents(year: d / 10000, month: d / 100 % 100, day: d % 100, hour: 12)) ?? Date()
+    }
+
+    private func label(_ d: Int32, year: Bool = false) -> String {
+        String(format: year ? "%02d.%02d.%04d" : "%02d.%02d", d % 100, d / 100 % 100, d / 10000)
+    }
+
+    private func select(_ next: CatPeriod) {
+        state.period = next
+        state.hover = nil
+        refresh()
+    }
+
+    private func shift(_ direction: Int32) -> CatPeriod {
+        cat_stats_shift(stats, period, direction, state.today)
+    }
+
+    private func chooseMode(_ mode: Int32) {
+        let first = mode == CAT_PERIOD_DAY && period.last >= state.today ? state.today : period.first
+        var next = cat_stats_period(stats, mode, first, period.last, state.today)
+        if mode == CAT_PERIOD_WEEK { next.mode = mode }
+        select(next)
+    }
+
+    private func reset() {
+        state.today = cat_stats_today()
+        select(cat_stats_period(stats, CAT_PERIOD_DAY, state.today, state.today, state.today))
+    }
+
+    private func datePicker(end: Bool) -> some View {
+        let week = period.mode >= CAT_PERIOD_THIS_WEEK && period.mode <= CAT_PERIOD_WEEK
+        let latest = week ? cat_stats_period(stats, CAT_PERIOD_THIS_WEEK, 0, 0, state.today).last : state.today
+        let selection = Binding<Date>(
+            get: { localDate(end ? period.last : period.first) },
+            set: { date in
+                let c = calendar.dateComponents([.year, .month, .day], from: date)
+                guard let y = c.year, let m = c.month, let d = c.day else { return }
+                let day = Int32(y * 10000 + m * 100 + d)
+                if period.mode == CAT_PERIOD_RANGE {
+                    let first = end ? min(day, period.first) : day
+                    let last = end ? day : max(day, period.last)
+                    select(cat_stats_period(stats, CAT_PERIOD_RANGE, first, last, state.today))
+                } else {
+                    select(cat_stats_period(stats, week ? CAT_PERIOD_WEEK : CAT_PERIOD_DAY, day, day, state.today))
+                }
+            })
+        return DatePicker(end ? tr("End", "Конец") : tr("Start", "Начало"), selection: selection,
+                          in: localDate(19000101)...localDate(latest), displayedComponents: .date)
+            .environment(\.calendar, calendar)
+            .datePickerStyle(.compact).labelsHidden().disabled(period.mode == CAT_PERIOD_ALL)
+    }
+
+    private var navigation: some View {
+        VStack(spacing: 10) {
+            HStack {
+                Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 34, height: 34)
+                Text(tr("Cat diary", "Дневник котика")).font(.title2.bold())
+                Spacer()
+                Picker("", selection: Binding(get: { period.mode }, set: chooseMode)) {
+                    Text(tr("Day", "День")).tag(CAT_PERIOD_DAY)
+                    Text(tr("This week", "Текущая неделя")).tag(CAT_PERIOD_THIS_WEEK)
+                    Text(tr("Last week", "Прошлая неделя")).tag(CAT_PERIOD_LAST_WEEK)
+                    Text(tr("Week by date", "Неделя по дате")).tag(CAT_PERIOD_WEEK)
+                    Text(tr("Date range", "Период")).tag(CAT_PERIOD_RANGE)
+                    Text(tr("All time", "За всё время")).tag(CAT_PERIOD_ALL)
+                }.labelsHidden().frame(width: 190)
+                Button(tr("Today", "Сегодня"), action: reset)
+                    .disabled(period.mode == CAT_PERIOD_DAY && period.first == state.today)
+            }
+            HStack {
+                Button("‹") { select(shift(-1)) }.disabled(shift(-1).first == period.first)
+                datePicker(end: false)
+                if period.mode != CAT_PERIOD_DAY {
+                    Text("–")
+                    datePicker(end: true)
+                }
+                Button("›") { select(shift(1)) }.disabled(shift(1).first == period.first)
+                Spacer()
+                Text(group == 0 ? tr("Active days  ", "Активных дней  ") + String(report.active_days)
+                                : tr("Ranked days  ", "Дней в рейтинге  ") + String(report.ranked_days))
+                    .foregroundColor(.secondary)
+            }
+        }
+    }
 
     private var hint: String {
         if diary.storageError { return tr("Cannot read or save the history", "Не удаётся прочитать или сохранить историю") }
@@ -168,39 +270,17 @@ private struct Diary: View {
     }
 
     private func refresh() {
-        if dates.first != cat_stats_today() {
-            var days: [Int32] = []
-            var next = cat_stats_date(stats, 0)
-            while next > 0 {
-                days.append(next)
-                next = cat_stats_date(stats, Int32(days.count))
-            }
-            if date == dates.first || !days.contains(date) { state.date = days[0] }
-            state.dates = days
-        }
-        state.report = cat_stats_report(stats, date)
+        state.report = cat_stats_summary(stats, period)
         if group != 0 {
             var entries = Array(repeating: CatKeyCount(), count: Int(CAT_STATS_MAX_RANKS))
-            let n = cat_stats_ranking(stats, date, Int32(group), &entries)
+            let n = cat_stats_period_ranking(stats, period, Int32(group), &entries)
             state.ranks = Array(entries.prefix(Int(n)))
         }
     }
 
     var body: some View {
         VStack(spacing: 14) {
-            HStack {
-                Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 34, height: 34)
-                Text(tr("Cat diary", "Дневник котика")).font(.title2.bold())
-                Spacer()
-                Button("‹") { state.date = dates[index + 1] }.disabled(index + 1 >= dates.count)
-                Picker("", selection: $state.date) {
-                    ForEach(dates, id: \.self) { d in
-                        Text(String(format: "%02d.%02d.%04d", d % 100, d / 100 % 100, d / 10000)).tag(d)
-                    }
-                }.labelsHidden().frame(width: 140)
-                Button("›") { state.date = dates[index - 1] }.disabled(index == 0)
-                Button(tr("Today", "Сегодня")) { state.date = cat_stats_today() }.disabled(index == 0)
-            }
+            navigation
             Picker("", selection: $state.group) {
                 Text(tr("Overview", "Обзор")).tag(0)
                 Text(tr("Letters", "Буквы")).tag(1)
@@ -231,23 +311,26 @@ private struct Diary: View {
                         Button(tr("Cancel", "Отмена"), role: .cancel) {}
                         Button(tr("Delete", "Удалить"), role: .destructive) {
                             diary.clear()
-                            state.dates = []
-                            state.date = cat_stats_today()
-                            refresh()
+                            reset()
                         }
                     }
             }
         }
-        .padding(20).frame(width: 620, height: 565)
-        .onAppear { refresh() }
-        .onChange(of: date) { _ in refresh() }
+        .padding(20).frame(width: 620, height: 607)
+        .onAppear { reset() }
         .onChange(of: group) { _ in state.hover = nil; refresh() }
         .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { _ in
-            if index == 0 || dates.first != cat_stats_today() { refresh() }
+            let today = cat_stats_today()
+            if state.today != today {
+                let follow = period.mode == CAT_PERIOD_DAY && period.first == state.today
+                state.today = today
+                if follow { reset() }
+                else { select(cat_stats_period(stats, period.mode, period.first, period.last, today)) }
+            } else if period.last >= today { refresh() }
         }
     }
 
-    private func metric(_ title: String, _ value: UInt32, _ color: Color) -> some View {
+    private func metric(_ title: String, _ value: UInt64, _ color: Color) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
                 Circle().fill(color).frame(width: 9, height: 9)
@@ -261,24 +344,24 @@ private struct Diary: View {
         HStack {
             Text(title).foregroundColor(.secondary)
             Spacer()
-            Text(value).fontWeight(.semibold)
+            Text(value).fontWeight(.semibold).lineLimit(1).minimumScaleFactor(0.75)
         }
     }
 
     private var overview: some View {
         let r = report
-        let peak = String(format: "%02d:%02d", r.peak_minute / 60, r.peak_minute % 60)
+        let peak = (hourly ? "" : label(r.peak_date, year: showYear) + " ") + String(format: "%02d:%02d", r.peak_minute / 60, r.peak_minute % 60)
         return VStack(spacing: 12) {
             HStack(spacing: 12) {
                 metric(tr("Key presses", "Нажатия клавиш"), r.keys, ginger)
                 metric(tr("Mouse clicks", "Клики мыши"), r.clicks, teal)
-                metric(tr("Active minutes", "Активные минуты"), r.active_minutes, .secondary)
+                metric(tr("Active minutes", "Активные минуты"), UInt64(r.active_minutes), .secondary)
             }
             chart
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 9) {
                     Text(tr("Typing", "Клавиатура")).font(.headline)
-                    row(tr("Best minute", "Лучшая минута"), r.peak_keys == 0 ? "—" : "\(peak)   ·   \(r.peak_keys)")
+                    row(hourly ? tr("Best minute", "Лучшая минута") : tr("Best min", "Рекорд/мин"), r.peak_keys == 0 ? "—" : "\(peak)   ·   \(r.peak_keys)")
                     row(tr("Longest active run", "Активность подряд"), "\(r.longest_run)" + tr(" min", " мин"))
                     row(tr("Left / right paw", "Лапки  Л / П"), "\(r.left_paw) / \(r.keys &- r.left_paw)")
                     GeometryReader { geo in
@@ -299,48 +382,57 @@ private struct Diary: View {
         }
     }
 
-    private func hour(_ h: Int) -> CatHour {
+    private func bucket(_ i: Int) -> CatBucket {
         var copy = report
-        return cat_report_hour(&copy, Int32(h))
+        return cat_report_bucket(&copy, Int32(i))
     }
 
-    private func bar(_ h: Int, top: CGFloat) -> some View {
-        let item = hour(h)
-        func height(_ value: UInt32) -> CGFloat { value == 0 ? 0 : max(2, 88 * CGFloat(value) / top) }
+    private func bar(_ i: Int, top: CGFloat) -> some View {
+        let item = bucket(i)
+        let step = hourly ? 3 : (Int(report.bucket_count) + 8) / 9
+        let tick = hourly ? String(format: "%02d", i) : label(item.first)
+        func height(_ value: UInt64) -> CGFloat { value == 0 ? 0 : max(2, 88 * CGFloat(value) / top) }
         return VStack(spacing: 1) {
             Spacer()
-            RoundedRectangle(cornerRadius: 2).fill(teal).frame(height: height(item.clicks))
-            RoundedRectangle(cornerRadius: 2).fill(ginger).frame(height: height(item.keys))
-            Text(h % 3 == 0 || h == 23 ? String(format: "%02d", h) : " ")
-                .font(.caption.monospacedDigit()).foregroundColor(.secondary).padding(.top, 4)
+            RoundedRectangle(cornerRadius: 2).fill(teal).frame(maxWidth: 42).frame(height: height(item.clicks))
+            RoundedRectangle(cornerRadius: 2).fill(ginger).frame(maxWidth: 42).frame(height: height(item.keys))
+            Color.clear.frame(height: 18).overlay {
+                if i % step == 0 || (hourly && i == 23) {
+                    Text(tick).font(.caption.monospacedDigit()).foregroundColor(.secondary).fixedSize()
+                }
+            }
         }
         .frame(maxWidth: .infinity)
-        .background(hover == h ? Color.secondary.opacity(0.12) : .clear)
+        .background(hover == i ? Color.secondary.opacity(0.12) : .clear)
         .contentShape(Rectangle())
         .onHover { inside in
-            if inside { state.hover = h } else if hover == h { state.hover = nil }
+            if inside { state.hover = i } else if state.hover == i { state.hover = nil }
         }
     }
 
     private var chart: some View {
-        let peak = hour(Int(report.peak_hour))
+        let peak = bucket(Int(report.peak_index))
         let top = max(1, CGFloat(peak.keys) + CGFloat(peak.clicks))
-        let h = hover ?? Int(report.peak_hour)
-        let item = hour(h)
+        let i = hover ?? Int(report.peak_index)
+        let item = bucket(i)
+        let grouped = bucket(0).first != bucket(0).last
+        let title = hourly ? tr("By hour", "По часам") : grouped ? tr("By period", "По периодам") : tr("By day", "По дням")
+        let when = hourly ? String(format: "%02d:00", i) : label(item.first, year: showYear)
+            + (item.last == item.first ? "" : "–" + label(item.last, year: showYear))
         return VStack {
             HStack {
-                Text(tr("By hour", "По часам")).font(.headline)
+                Text(title).font(.headline)
                 Spacer()
-                if h >= 0 {
-                    Text((hover == nil ? tr("Peak  ", "Пик  ") : "") + String(format: "%02d:00", h))
+                if i >= 0 {
+                    Text((hover == nil ? tr("Peak  ", "Пик  ") : "") + when)
                     Text(tr("Keys  ", "Клавиши  ") + item.keys.formatted())
                     Text(tr("Clicks  ", "Клики  ") + item.clicks.formatted())
                 } else {
                     Text(tr("No keys or clicks yet", "Пока нет нажатий и кликов"))
                 }
-            }
+            }.lineLimit(1).minimumScaleFactor(0.75)
             HStack(alignment: .bottom, spacing: 6) {
-                ForEach(0..<24, id: \.self) { h in bar(h, top: top) }
+                ForEach(0..<Int(report.bucket_count), id: \.self) { i in bar(i, top: top) }
             }.frame(minHeight: 116)
         }.card()
     }
@@ -352,7 +444,7 @@ private struct Diary: View {
             row(tr("Key frequency", "Частота нажатий"), tr("Total  ", "Всего  ") + total.formatted())
             if ranks.isEmpty {
                 Spacer()
-                Text(cat_stats_ranking_ready(stats, date) == 0 ? Strings.rankingNotReady
+                Text(report.ranked_days == 0 ? Strings.rankingNotReady
                      : tr("No presses in this group", "В этой группе пока нет нажатий"))
                     .multilineTextAlignment(.center)
                 Spacer()

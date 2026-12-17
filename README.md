@@ -104,26 +104,37 @@ the same when you switch cats.
 ## Cat diary
 
 Right-click the cat or use its tray / menu bar icon, choose **Cat diary…** and
-tick **Keep the diary**: nothing is counted until you do. Pick a day with the arrows or the date list. Hover over the
-hourly chart to see key presses and clicks. The diary also shows each paw's
+tick **Keep the diary**. Counting starts when you opt in.
+
+Choose **Day**, **This week**, **Last week**, **Week by date**, **Date range**
+or **All time**. Pick any date to see its Monday–Sunday week. For a custom
+range, set both dates on the calendar. Both are included. The arrows move
+between recorded days, weeks or ranges. **Today** returns to the daily view.
+
+Hover over the chart to see key presses and clicks by hour for a single day,
+by day for up to 31 days, or in groups of days for longer periods. The diary also shows each paw's
 share of typing, your best minute, mouse buttons, scrolls and head pats.
 A swipe on a trackpad is one scroll. An active minute contains at least one of these actions. The longest run
 counts consecutive active minutes.
 
 The other tabs rank letters (English and Russian), digits and symbols, and
-special keys for that day. These are the cat's base key labels in the current
+special keys for the selected period. These are the cat's base key labels in the current
 layout, without modifiers. Holding a key counts once. Unknown labels are
 grouped under OTHER.
 
 Only local totals and activity markers are kept, with no typed text or
 sequence of keys. Characters typed into password fields can get into the totals
 too, so a day's rankings are shown and saved only after 200 letters, digits and
-symbols typed that day. You can stop counting or clear all days in the diary.
+symbols typed that day. Period rankings include only days that individually
+meet this threshold. The overview includes all days. You can stop counting
+or clear all days in the diary.
 
 The history is a file on your computer, saved every five minutes and on exit:
 `~/Library/Application Support/WorkingCat/diary.bin` on macOS and
 `%LOCALAPPDATA%\TheWorkingCat\diary.bin` on Windows. If the cat cannot read
 it, it sets the file aside next to the new one instead of overwriting it.
+When no file exists, the diary also reads records from early builds in
+Windows registry or macOS user defaults. Clearing history removes both copies.
 
 ## How it behaves
 

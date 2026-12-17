@@ -12,4 +12,5 @@ struct CatStats {
 
 void cat_stats_record(CatStats *stats, CatAction action);
 void cat_stats_key(CatStats *stats, CatAction action, const char *label);
+void cat_stats_key_at(CatStats *stats, CatAction action, const char *label, int date, int minute);
 void cat_stats_record_at(CatStats *stats, CatAction action, int date, int minute);
