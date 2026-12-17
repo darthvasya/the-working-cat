@@ -75,8 +75,10 @@ struct Library {
     }
 };
 
-// Render an idle copy. Browsing never changes the live cat or captures a key bubble.
-void DrawCat(HDC dc, RECT box, const CatLook &look, COLORREF background, int scale) {
+} // namespace
+
+// Render an idle copy. Browsing and exports never capture a live key bubble.
+void DrawCatPortrait(HDC dc, RECT box, const CatLook &look, COLORREF background, int scale) {
     CatState *cat = cat_create(1);
     if (!cat) return;
     cat_apply_look(cat, &look);
@@ -116,6 +118,7 @@ void DrawCat(HDC dc, RECT box, const CatLook &look, COLORREF background, int sca
     RestoreDC(dc, saved);
 }
 
+namespace {
 void DrawItem(const Library &lib, const DRAWITEMSTRUCT &item) {
     const bool portrait = item.CtlID == IDC_PORTRAIT;
     const bool selected = !portrait && (item.itemState & ODS_SELECTED);
@@ -143,7 +146,7 @@ void DrawItem(const Library &lib, const DRAWITEMSTRUCT &item) {
             rect.left = picture.right + inset;
             rect.right -= inset;
         }
-        DrawCat(dc, picture, cat.look, bg, portrait ? 4 : 1);
+        DrawCatPortrait(dc, picture, cat.look, bg, portrait ? 4 : 1);
         DrawTextW(dc, cat.name, -1, &rect, DT_NOPREFIX | DT_END_ELLIPSIS | DT_SINGLELINE | DT_VCENTER |
                   (portrait ? DT_CENTER : DT_LEFT));
     } else if (portrait) {

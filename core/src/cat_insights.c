@@ -147,6 +147,7 @@ int cat_stats_keyboard(const CatStats *s, CatPeriod p, CatCap *out) {
         CatCap cap = {layout[i].label, layout[i].alternate, 0, layout[i].row, layout[i].units};
         out[i] = cap;
     }
+    if (!s) return n; /* layout only, e.g. for hit testing */
     for (int group = 1; group <= 3; ++group) {
         CatKeyCount ranks[CAT_STATS_MAX_RANKS];
         int count = cat_stats_period_ranking(s, p, group, ranks);

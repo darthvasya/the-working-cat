@@ -1,6 +1,7 @@
 #define NOMINMAX
 #define WIN32_LEAN_AND_MEAN
 #include "statistics.h"
+#include "diary_views.h"
 #include "cat_stats.h"
 #include "resource.h"
 
@@ -13,33 +14,22 @@
 #include <vector>
 
 namespace {
+using namespace diary;
 constexpr wchar_t kPath[] = L"Software\\TheWorkingCat";
 constexpr wchar_t kEnabled[] = L"StatsEnabled"; // counting is off until the user turns the diary on
 constexpr wchar_t kLegacyHistory[] = L"DailyStatsV1";
 CatStats *stats;
 HWND window;
 HICON catIcon;
-bool ru, storageError;
+bool storageError;
+CatState *liveCat;
+int tab = IDC_OVERVIEW, awardPage;
 bool locked; // the old history can be neither read nor set aside: do not write over it
 DWORD enabled;
 int today, group, hover = -1;
 bool updatingDates;
 CatPeriod period;
 CatReport report;
-
-const wchar_t *Tr(const wchar_t *en, const wchar_t *rus) { return ru ? rus : en; }
-
-std::wstring Number(uint64_t value) {
-    auto s = std::to_wstring(value);
-    for (int i = static_cast<int>(s.size()) - 3; i > 0; i -= 3) s.insert(i, ru ? L" " : L",");
-    return s;
-}
-
-std::wstring TimeLabel(int minute) {
-    wchar_t result[16];
-    swprintf(result, 16, L"%02d:%02d", minute / 60, minute % 60);
-    return result;
-}
 
 // The history file: %LOCALAPPDATA%/TheWorkingCat/diary.bin.
 std::wstring DiaryPath(const std::wstring &name) {
@@ -135,12 +125,6 @@ SYSTEMTIME CalendarDate(int date) {
     return t;
 }
 
-std::wstring DateLabel(int date, bool year = false) {
-    wchar_t result[16];
-    swprintf(result, 16, year ? L"%02d.%02d.%04d" : L"%02d.%02d", date % 100, date / 100 % 100, date / 10000);
-    return result;
-}
-
 void SelectPeriod(CatPeriod next) {
     period = next;
     hover = -1;
@@ -194,52 +178,13 @@ void ResetPeriod() {
     SelectPeriod(cat_stats_period(stats, CAT_PERIOD_DAY, today, today, today));
 }
 
-constexpr COLORREF ink = RGB(55, 42, 57), muted = RGB(108, 94, 103), white = RGB(255, 255, 255);
-constexpr COLORREF paper = RGB(249, 246, 242), ginger = RGB(242, 137, 67), teal = RGB(36, 159, 150);
-constexpr COLORREF line = RGB(234, 229, 226);
-
-// Draw in a 600 x 600 coordinate space, scaled to the dialog's current DPI.
-struct Canvas {
-    HDC dc;
-    double sx, sy;
-    int X(int n) const { return static_cast<int>(std::round(n * sx)); }
-    int Y(int n) const { return static_cast<int>(std::round(n * sy)); }
-    void Box(int x, int y, int width, int height, COLORREF color, int radius = 0) {
-        SetDCBrushColor(dc, color);
-        if (radius) RoundRect(dc, X(x), Y(y), X(x + width), Y(y + height), X(radius * 2), Y(radius * 2));
-        else Rectangle(dc, X(x), Y(y), X(x + width), Y(y + height));
-    }
-    void Label(int x, int y, int width, const std::wstring &value, int size = 14,
-               COLORREF color = ink, int weight = FW_NORMAL, UINT align = DT_LEFT) {
-        HFONT font = CreateFontW(-std::min(X(size), Y(size)), 0, 0, 0, weight, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
-                                 OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, 0, L"Segoe UI");
-        auto old = SelectObject(dc, font);
-        RECT rect{X(x), Y(y), X(x + width), Y(y + size + 8)};
-        SetTextColor(dc, color);
-        DrawTextW(dc, value.c_str(), -1, &rect, DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | align);
-        SelectObject(dc, old);
-        DeleteObject(font);
-    }
-    void Metric(int x, const wchar_t *name, uint64_t value, COLORREF dot) {
-        Box(x, 61, 180, 78, white, 12);
-        Box(x + 16, 79, 10, 10, dot, 5);
-        Label(x + 33, 72, 143, name, 14, muted, FW_SEMIBOLD);
-        Label(x + 15, 91, 158, Number(value), 29, ink, FW_BOLD);
-    }
-    void Row(int x, int y, const wchar_t *name, const std::wstring &value) {
-        Label(x, y, 150, name, 14, muted);
-        Label(x + 85, y, 155, value, value.size() > 19 ? 12 : 14, ink, FW_SEMIBOLD, DT_RIGHT);
-    }
-};
-
 void DrawRanking(Canvas &c) {
     CatKeyCount ranks[CAT_STATS_MAX_RANKS];
     int count = cat_stats_period_ranking(stats, period, group, ranks);
     uint64_t total = 0;
     for (int i = 0; i < count; ++i) total += ranks[i].count;
-    c.Box(20, 61, 560, 423, white, 12);
-    c.Label(38, 73, 310, Tr(L"Key frequency", L"Частота нажатий"), 18, ink, FW_BOLD);
-    c.Label(340, 75, 222, Tr(L"Total   ", L"Всего   ") + Number(total), 15, muted, FW_SEMIBOLD, DT_RIGHT);
+    c.Box(20, 103, 560, 381, white, 12);
+    c.Label(340, 66, 222, Tr(L"Total   ", L"Всего   ") + Number(total), 15, muted, FW_SEMIBOLD, DT_RIGHT);
     if (!count) {
         if (report.ranked_days) {
             c.Label(35, 245, 530, Tr(L"No presses in this group", L"В этой группе пока нет нажатий"),
@@ -274,17 +219,25 @@ void DrawReport(Canvas &c) {
     c.Label(63, 17, 185, Tr(L"Cat diary", L"Дневник котика"), 20, ink, FW_BOLD);
     if (period.mode != CAT_PERIOD_DAY)
         c.Label(203, 62, 24, L"–", 15, muted, FW_NORMAL, DT_CENTER);
-    const auto days = group ? Tr(L"Ranked days  ", L"Дней в рейтинге  ") : Tr(L"Active days  ", L"Активных дней  ");
-    c.Label(414, 62, 166, days + Number(group ? r.ranked_days : r.active_days), 14, muted, FW_SEMIBOLD, DT_RIGHT);
+    const bool ranking = tab == IDC_KEYBOARD;
+    const auto days = ranking ? Tr(L"Ranked days  ", L"Дней в рейтинге  ") : Tr(L"Active days  ", L"Активных дней  ");
+    c.Label(414, 62, 166, days + Number(ranking ? r.ranked_days : r.active_days), 14, muted, FW_SEMIBOLD, DT_RIGHT);
     SetViewportOrgEx(c.dc, 0, c.Y(80), nullptr);
     const auto hint = !enabled ? Tr(L"The diary is off, nothing is counted", L"Дневник выключен, ничего не считается")
-                      : group ? Tr(L"Base labels without modifiers", L"По раскладке без модификаторов")
+                      : ranking ? Tr(L"Base labels without modifiers", L"По раскладке без модификаторов")
                               : Tr(L"Local counts only. No typed text.", L"Только локальные счётчики, без текста");
     c.Label(156, 490, 286, storageError ? Tr(L"Cannot read or save the history", L"Не удаётся прочитать или сохранить историю") : hint,
             13, muted, FW_NORMAL, DT_CENTER);
-    if (group) {
-        DrawRanking(c);
+    const View view{stats, period, report, cat_capture_look(liveCat), hover};
+    switch (tab) {
+    case IDC_SPEED: view.Speed(c); return;
+    case IDC_KEYBOARD:
+        if (group) DrawRanking(c);
+        else view.Keyboard(c);
         return;
+    case IDC_PATTERNS: view.Patterns(c); return;
+    case IDC_AWARDS: view.Awards(c, awardPage); return;
+    case IDC_WRAPPED: view.Wrapped(c); return;
     }
     c.Metric(20, Tr(L"Key presses", L"Нажатия клавиш"), r.keys, ginger);
     c.Metric(210, Tr(L"Mouse clicks", L"Клики мыши"), r.clicks, teal);
@@ -394,9 +347,21 @@ INT_PTR CALLBACK StatsDialog(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) 
         SendMessageW(hwnd, WM_SETICON, ICON_BIG, reinterpret_cast<LPARAM>(catIcon));
         SetDlgItemTextW(hwnd, IDC_TODAY, Tr(L"Today", L"Сегодня"));
         SetDlgItemTextW(hwnd, IDC_OVERVIEW, Tr(L"Overview", L"Обзор"));
-        SetDlgItemTextW(hwnd, IDC_LETTERS, Tr(L"Letters", L"Буквы"));
-        SetDlgItemTextW(hwnd, IDC_SYMBOLS, Tr(L"Digits and symbols", L"Цифры и знаки"));
-        SetDlgItemTextW(hwnd, IDC_CONTROLS, Tr(L"Special keys", L"Служебные"));
+        SetDlgItemTextW(hwnd, IDC_SPEED, Tr(L"Speed", L"Скорость"));
+        SetDlgItemTextW(hwnd, IDC_KEYBOARD, Tr(L"Keyboard", L"Клавиатура"));
+        SetDlgItemTextW(hwnd, IDC_PATTERNS, Tr(L"Patterns", L"Ритм"));
+        SetDlgItemTextW(hwnd, IDC_AWARDS, Tr(L"Awards", L"Награды"));
+        SetDlgItemTextW(hwnd, IDC_WRAPPED, Tr(L"Wrapped", L"Итоги"));
+        SetDlgItemTextW(hwnd, IDC_EXPORT, Tr(L"Save PNG…", L"Сохранить PNG…"));
+        for (auto label : {Tr(L"Heatmap", L"Карта клавиш"), Tr(L"Letters", L"Буквы"),
+                           Tr(L"Digits and symbols", L"Цифры и знаки"), Tr(L"Special keys", L"Служебные")})
+            SendDlgItemMessageW(hwnd, IDC_KEY_VIEW, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(label));
+        for (auto label : {Tr(L"Milestones", L"Большой путь"), Tr(L"Speed", L"Скорость"),
+                           Tr(L"Habits", L"Привычки"), Tr(L"Keyboard", L"Клавиатура"),
+                           Tr(L"Mouse & friendship", L"Мышка и дружба")})
+            SendDlgItemMessageW(hwnd, IDC_AWARD_VIEW, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(label));
+        for (int id : {IDC_KEY_VIEW, IDC_AWARD_VIEW})
+            SendDlgItemMessageW(hwnd, id, CB_SETCURSEL, 0, 0);
         SetDlgItemTextW(hwnd, IDC_ENABLED, Tr(L"Keep the diary", L"Вести дневник"));
         SetDlgItemTextW(hwnd, IDC_CLEAR, Tr(L"Clear history…", L"Очистить…"));
         CheckDlgButton(hwnd, IDC_ENABLED, enabled ? BST_CHECKED : BST_UNCHECKED);
@@ -408,18 +373,35 @@ INT_PTR CALLBACK StatsDialog(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) 
             DateTime_SetFormat(GetDlgItem(hwnd, id), L"dd.MM.yyyy");
             DateTime_SetMonthCalStyle(GetDlgItem(hwnd, id), MCS_WEEKNUMBERS);
         }
-        group = 0;
-        CheckRadioButton(hwnd, IDC_OVERVIEW, IDC_CONTROLS, IDC_OVERVIEW);
+        tab = IDC_OVERVIEW;
+        group = awardPage = 0;
+        CheckRadioButton(hwnd, IDC_OVERVIEW, IDC_WRAPPED, tab);
         ResetPeriod();
         SetTimer(hwnd, 1, 1000, nullptr);
         return TRUE;
     case WM_COMMAND:
-        if (LOWORD(wParam) >= IDC_OVERVIEW && LOWORD(wParam) <= IDC_CONTROLS) {
-            group = LOWORD(wParam) - IDC_OVERVIEW;
+        if (LOWORD(wParam) >= IDC_OVERVIEW && LOWORD(wParam) <= IDC_WRAPPED) {
+            tab = LOWORD(wParam);
+            hover = -1;
+            ShowWindow(GetDlgItem(hwnd, IDC_KEY_VIEW), tab == IDC_KEYBOARD ? SW_SHOW : SW_HIDE);
+            ShowWindow(GetDlgItem(hwnd, IDC_AWARD_VIEW), tab == IDC_AWARDS ? SW_SHOW : SW_HIDE);
+            ShowWindow(GetDlgItem(hwnd, IDC_EXPORT), tab == IDC_WRAPPED ? SW_SHOW : SW_HIDE);
             InvalidateRect(hwnd, nullptr, FALSE);
             return TRUE;
         }
         switch (LOWORD(wParam)) {
+        case IDC_EXPORT:
+            View{stats, period, report, cat_capture_look(liveCat), -1}.Export(hwnd);
+            break;
+        case IDC_KEY_VIEW:
+        case IDC_AWARD_VIEW:
+            if (HIWORD(wParam) == CBN_SELCHANGE) {
+                int &index = LOWORD(wParam) == IDC_KEY_VIEW ? group : awardPage;
+                index = static_cast<int>(SendDlgItemMessageW(hwnd, LOWORD(wParam), CB_GETCURSEL, 0, 0));
+                hover = -1;
+                InvalidateRect(hwnd, nullptr, FALSE);
+            }
+            break;
         case IDC_ENABLED: {
             DWORD on = IsDlgButtonChecked(hwnd, IDC_ENABLED) == BST_CHECKED;
             if (on && !AgreesToDiary(hwnd)) {
@@ -489,8 +471,11 @@ INT_PTR CALLBACK StatsDialog(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) 
         GetClientRect(hwnd, &client);
         int x = MulDiv(GET_X_LPARAM(lParam), 600, client.right) - 36;
         int y = MulDiv(GET_Y_LPARAM(lParam), 600, client.bottom) - 80;
-        if (group) return FALSE;
-        int hour = x >= 0 && x < 528 && y >= 194 && y <= 288 ? x * report.bucket_count / 528 : -1;
+        int hour = -1;
+        if (tab == IDC_OVERVIEW && x >= 0 && x < 528 && y >= 194 && y <= 288)
+            hour = x * report.bucket_count / 528;
+        else if (tab == IDC_KEYBOARD && !group) hour = KeyHit(x + 36, y);
+        else if (tab == IDC_PATTERNS) hour = PatternHit(x + 36, y);
         if (hour != hover) {
             hover = hour;
             TRACKMOUSEEVENT track{sizeof(track), TME_LEAVE, hwnd, 0};
@@ -525,6 +510,7 @@ INT_PTR CALLBACK StatsDialog(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) 
 } // namespace
 
 void StartStatistics(CatState *cat) {
+    liveCat = cat;
     stats = cat_stats_start(cat);
     DWORD length = sizeof(enabled);
     if (RegGetValueW(HKEY_CURRENT_USER, kPath, kEnabled, RRF_RT_REG_DWORD, nullptr, &enabled, &length) != ERROR_SUCCESS)
