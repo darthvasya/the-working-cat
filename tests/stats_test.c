@@ -179,7 +179,50 @@ static void test_periods(void) {
     cat_destroy(cat);
 }
 
+static void test_speed(void) {
+    CatState *cat = cat_create(1);
+    CatStats *s = cat_stats_start(cat);
+    CatPeriod p = {CAT_PERIOD_DAY, 20250106, 20250106}; /* Monday */
+    for (int i = 0; i < 305; ++i)
+        cat_stats_key_second(s, KEY_LEFT_PAW, "K", p.first, i);
+    CatSpeed speed = cat_stats_speed(s, p);
+    assert(speed.sprint == 10 && speed.minute == 60 && speed.five == 300);
+    assert(speed.measured_keys == 305 && speed.minutes == 6);
+    assert(cat_speed_band(&speed, 2) == 5 && speed.bands[0] == 1);
+    cat_stats_key_second(s, KEY_LEFT_PAW, "K", p.first, 4000);
+    assert(s->pace.sprint == 1 && s->pace.five == 1);
+    cat_stats_key_second(s, KEY_LEFT_PAW, "K", p.first, 3999);
+    assert(s->pace.sprint == 1);
+    cat_stats_record_at(s, CLICK_LEFT, p.first, 5);
+    CatPatterns a = cat_stats_patterns(s, p);
+    assert(a.peak_cell == 0 && a.peak_hour == 0 && a.peak_weekday == 0);
+    assert(a.peak_hour_total == 306 && a.peak_weekday_total == 308);
+    assert(cat_pattern_cell(&a, 0).clicks == 1 && !cat_pattern_cell(&a, -1).keys);
+    cat_stats_key_second(s, KEY_RIGHT_PAW, "A", 20250107, 0);
+    assert(s->pace.five == 1);
+    CatPeriod next = {CAT_PERIOD_DAY, 20250107, 20250107};
+    speed = cat_stats_speed(s, next);
+    assert(speed.prior_minutes == 7 && speed.prior_keys == 307 && speed.record == 60);
+    size_t size;
+    const void *snapshot = cat_stats_data(s, &size);
+    assert(cat_stats_restore(s, snapshot, size));
+    assert(!s->pace.date && cat_stats_speed(s, p).five == 300);
+    /* A real v1 record ended just before the new metrics. */
+    CatDay old = s->days[0];
+    old.version = 1;
+    assert(offsetof(CatDay, sprint) == 1188);
+    assert(cat_stats_restore(s, &old, offsetof(CatDay, sprint)));
+    assert(!cat_stats_speed(s, p).minutes && cat_stats_summary(s, p).keys == 307);
+    assert(cat_stats_ranking_ready(s, p.first));
+    cat_stats_key_second(s, KEY_LEFT_PAW, "J", p.first, 3999);
+    assert(cat_stats_speed(s, p).sprint == 1);
+    cat_stats_set_enabled(s, 0);
+    assert(!s->pace.date);
+    cat_destroy(cat);
+}
+
 int main(void) {
+    test_speed();
     test_periods();
     test_days();
     test_input_and_restart();

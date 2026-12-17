@@ -55,6 +55,27 @@ CatReport cat_stats_report(const CatStats *stats, int date);
 CatReport cat_stats_summary(const CatStats *stats, CatPeriod period);
 CatBucket cat_report_bucket(const CatReport *report, int index);
 
+/* Peaks are rolling counts at one-second resolution. Bands count clock
+   minutes with 1–29, 30–59, 60–119, 120–179 and 180+ presses respectively. */
+typedef struct {
+    uint32_t sprint, minute, five;
+    int sprint_date, minute_date, five_date;
+    uint64_t measured_keys, minutes, bands[5];
+    uint64_t prior_keys, prior_minutes;
+    uint32_t record;
+} CatSpeed;
+CatSpeed cat_stats_speed(const CatStats *stats, CatPeriod period);
+uint64_t cat_speed_band(const CatSpeed *speed, int band);
+
+typedef struct { uint64_t keys, clicks; } CatActivity;
+typedef struct {
+    CatActivity cells[7 * 24];
+    int peak_cell, peak_hour, peak_weekday;
+    uint64_t peak_hour_total, peak_weekday_total;
+} CatPatterns;
+CatPatterns cat_stats_patterns(const CatStats *stats, CatPeriod period);
+CatActivity cat_pattern_cell(const CatPatterns *patterns, int index);
+
 #define CAT_STATS_LETTERS 1
 #define CAT_STATS_SYMBOLS 2
 #define CAT_STATS_CONTROLS 3

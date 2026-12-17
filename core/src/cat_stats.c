@@ -7,17 +7,8 @@
 /* Fixed-width local format on both supported platforms. No raw labels or
    event stream. One bit per minute keeps activity and streaks
    accurate across restarts and repeated local hours. */
-#define DAY_VERSION 1
+#define DAY_VERSION 2
 #define MINUTES (24 * 60)
-typedef struct { uint32_t keys, clicks; } CatHour;
-struct CatDay {
-    uint32_t version, date;
-    CatHour hours[24];
-    uint32_t left_paw, left, right, middle, scrolls, pets;
-    uint32_t last_minute, minute_keys, peak_keys, peak_minute;
-    uint32_t active[MINUTES / 32];
-    uint32_t frequencies[3][CAT_STATS_MAX_RANKS];
-};
 
 /* Indices are part of DAY_VERSION. Only aggregate counts from this fixed
    vocabulary, never arbitrary strings from the platform. */
@@ -76,13 +67,17 @@ static int civil_date(int day) {
     return first + day - ordinal(first);
 }
 
-void cat_stats_set_enabled(CatStats *s, int enabled) { s->enabled = enabled != 0; }
+void cat_stats_set_enabled(CatStats *s, int enabled) {
+    s->enabled = enabled != 0;
+    if (!enabled) memset(&s->pace, 0, sizeof(s->pace));
+}
 
 void cat_stats_clear(CatStats *s) {
     free(s->days);
     free(s->snapshot);
     s->days = s->snapshot = NULL;
     s->count = s->dirty = 0;
+    memset(&s->pace, 0, sizeof(s->pace));
 }
 
 /* Sorted oldest first: most events hit the last entry immediately. */
@@ -193,12 +188,51 @@ void cat_stats_record_at(CatStats *s, CatAction action, int date, int minute) {
 void cat_stats_key(CatStats *s, CatAction action, const char *label) {
     if (!s->enabled) return;
     struct tm now = local_now();
-    cat_stats_key_at(s, action, label, date_of(now), now.tm_hour * 60 + now.tm_min);
+    cat_stats_key_second(s, action, label, date_of(now),
+                         now.tm_hour * 3600 + now.tm_min * 60 + now.tm_sec);
 }
 
 void cat_stats_key_at(CatStats *s, CatAction action, const char *label, int date, int minute) {
-    CatDay *day = record_at(s, action, date, minute);
+    if (minute >= 0 && minute < MINUTES) cat_stats_key_second(s, action, label, date, minute * 60);
+}
+
+static int band(uint32_t n) {
+    return (n >= 30) + (n >= 60) + (n >= 120) + (n >= 180);
+}
+
+static void measure(CatPace *p, CatDay *day, int second) {
+    if (p->date != (int)day->date || second < p->second || second - p->second >= 300) {
+        memset(p, 0, sizeof(*p));
+        p->date = (int)day->date;
+        p->second = second;
+    }
+    while (p->second < second) {
+        int t = ++p->second;
+        p->sprint -= p->seconds[(t + 290) % 300];
+        p->minute -= p->seconds[(t + 240) % 300];
+        p->five -= p->seconds[t % 300];
+        p->seconds[t % 300] = 0;
+    }
+    ++p->seconds[second % 300];
+    if (++p->sprint > day->sprint) day->sprint = p->sprint;
+    if (++p->minute > day->minute) day->minute = p->minute;
+    if (++p->five > day->five) day->five = p->five;
+
+    uint32_t minute = (uint32_t)second / 60;
+    if (day->measured_minute != minute) {
+        day->measured_minute = minute;
+        day->measured_count = 0;
+    }
+    if (day->measured_count) --day->bands[band(day->measured_count)];
+    ++day->measured_keys;
+    ++day->bands[band(++day->measured_count)];
+}
+
+void cat_stats_key_second(CatStats *s, CatAction action, const char *label, int date, int second) {
+    if (second < 0 || second >= 86400) return;
+    CatDay *day = record_at(s, action, date, second / 60);
     if (!day) return;
+    measure(&s->pace, day, second);
     if (label[0] >= 1 && label[0] <= 4) {
         static const char *const arrows[] = {"←","↑","↓","→"};
         label = arrows[label[0] - 1];
@@ -324,21 +358,88 @@ CatBucket cat_report_bucket(const CatReport *r, int index) {
     return index >= 0 && index < r->bucket_count ? r->buckets[index] : empty;
 }
 
+CatSpeed cat_stats_speed(const CatStats *s, CatPeriod p) {
+    CatSpeed speed = {0};
+    int start = ordinal(p.first) - 30;
+    for (int i = 0; i < s->count; ++i) {
+        const CatDay *day = &s->days[i];
+        int date = (int)day->date;
+        if (day->minute > speed.record) speed.record = day->minute;
+        if (date > p.last || ordinal(date) < start) continue;
+        if (date < p.first) {
+            speed.prior_keys += day->measured_keys;
+            for (int j = 0; j < 5; ++j) speed.prior_minutes += day->bands[j];
+            continue;
+        }
+        if (day->sprint > speed.sprint) { speed.sprint = day->sprint; speed.sprint_date = date; }
+        if (day->minute > speed.minute) { speed.minute = day->minute; speed.minute_date = date; }
+        if (day->five > speed.five) { speed.five = day->five; speed.five_date = date; }
+        speed.measured_keys += day->measured_keys;
+        for (int j = 0; j < 5; ++j) {
+            speed.bands[j] += day->bands[j];
+            speed.minutes += day->bands[j];
+        }
+    }
+    return speed;
+}
+
+uint64_t cat_speed_band(const CatSpeed *s, int i) { return i >= 0 && i < 5 ? s->bands[i] : 0; }
+
+CatPatterns cat_stats_patterns(const CatStats *s, CatPeriod p) {
+    CatPatterns a = {0};
+    uint64_t hours[24] = {0}, weekdays[7] = {0}, best = 0;
+    a.peak_cell = a.peak_hour = a.peak_weekday = -1;
+    for (int i = position(s, (uint32_t)p.first); i < s->count && (int)s->days[i].date <= p.last; ++i) {
+        const CatDay *d = &s->days[i];
+        int w = ordinal((int)d->date) % 7;
+        for (int h = 0; h < 24; ++h) {
+            CatActivity *cell = &a.cells[w * 24 + h];
+            cell->keys += d->hours[h].keys;
+            cell->clicks += d->hours[h].clicks;
+        }
+    }
+    for (int i = 0; i < 168; ++i) {
+        uint64_t n = a.cells[i].keys + a.cells[i].clicks;
+        hours[i % 24] += n;
+        weekdays[i / 24] += n;
+        if (n > best) { best = n; a.peak_cell = i; }
+    }
+    for (int i = 0; i < 24; ++i)
+        if (hours[i] > a.peak_hour_total) { a.peak_hour_total = hours[i]; a.peak_hour = i; }
+    for (int i = 0; i < 7; ++i)
+        if (weekdays[i] > a.peak_weekday_total) { a.peak_weekday_total = weekdays[i]; a.peak_weekday = i; }
+    return a;
+}
+
+CatActivity cat_pattern_cell(const CatPatterns *a, int i) {
+    CatActivity empty = {0};
+    return i >= 0 && i < 168 ? a->cells[i] : empty;
+}
+
 int cat_stats_restore(CatStats *s, const void *bytes, size_t size) {
-    if (!bytes || !size || size % sizeof(CatDay) || size / sizeof(CatDay) > 100000) return 0;
-    CatDay *days = malloc(size);
+    uint32_t version;
+    if (!bytes || size < sizeof(version)) return 0;
+    memcpy(&version, bytes, sizeof(version));
+    if (version != 1 && version != DAY_VERSION) return 0;
+    size_t stride = version == 1 ? offsetof(CatDay, sprint) : sizeof(CatDay);
+    if (size % stride || size / stride > 100000) return 0;
+    int count = (int)(size / stride);
+    CatDay *days = calloc(count, sizeof(*days));
     if (!days) return 0;
-    memcpy(days, bytes, size);
-    int count = (int)(size / sizeof(CatDay));
     for (int i = 0; i < count; ++i) {
+        memcpy(&days[i], (const unsigned char *)bytes + i * stride, stride);
         const CatDay *d = &days[i];
-        if (d->version != DAY_VERSION || d->date < 19000101 || d->date > 99991231 ||
+        if (d->version != version || d->date < 19000101 || d->date > 99991231 ||
             civil_date(ordinal((int)d->date)) != (int)d->date ||
-            (i && days[i - 1].date >= d->date) || d->peak_minute >= MINUTES) {
+            (i && days[i - 1].date >= d->date) || d->peak_minute >= MINUTES ||
+            d->measured_minute >= MINUTES || (d->measured_count && !d->bands[band(d->measured_count)]) ||
+            d->sprint > d->minute || d->minute > d->five || d->five > d->measured_keys) {
             free(days);
             return 0;
         }
+        days[i].version = DAY_VERSION;
     }
+    memset(&s->pace, 0, sizeof(s->pace));
     free(s->days);
     s->days = days;
     s->count = count;
