@@ -28,6 +28,7 @@ enum Strings {
 
     static let size = pick("Size", "Размер")
     static let alwaysOnTop = pick("Always on Top", "Поверх всех окон")
+    static let hideForVideo = pick("Hide While Watching Video", "Прятаться во время видео")
     static let moveToCorner = pick("Move to Corner", "Вернуть в угол")
     static let randomCat = pick("Random Cat", "Случайный котик")
     static let leftHanded = pick("Left-Handed", "Левша")

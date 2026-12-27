@@ -85,6 +85,11 @@ Windows.
   Windows), always on top, and all of the above.
 - Never takes the focus away from your apps; clicks on transparent parts go
   through to what is below.
+- Steps aside while you watch a video, on YouTube or in a player, in a window
+  or full screen, and comes back a couple of seconds after you pause it or
+  switch to another app. It does not look at what you watch: it only notices
+  that the app in front keeps the screen awake. A video call can look the same.
+  To keep the cat around, untick **Window → Hide while watching video**.
 
 ## Cat diary
 

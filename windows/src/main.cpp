@@ -24,6 +24,7 @@
 #include <windows.h>
 #include <shellapi.h>
 #include <commdlg.h>
+#include <objbase.h>
 
 #include <algorithm>
 #include <iterator>
@@ -38,11 +39,13 @@
 #include "cat_core.h"
 #include "resource.h"
 #include "statistics.h"
+#include "video.h"
 
 namespace {
 
 constexpr UINT kTrayMessage = WM_APP + 1;
 constexpr UINT_PTR kTimerId = 1;
+constexpr UINT_PTR kVideoTimer = 4; // looks whether the user is watching a video
 constexpr UINT_PTR kHeldTimer = 3; // looks for keys whose release was never seen
 constexpr UINT kTrayId = 1;
 constexpr wchar_t kWindowClass[] = L"TheWorkingCat";
@@ -57,6 +60,7 @@ enum Command : UINT {
     kCmdLeftHanded = 203,
     kCmdKeyboardSimple = 204,
     kCmdKeyboardFull = 205,
+    kCmdHideForVideo = 206,
     kCmdBubbleBase = 220, // + CAT_BUBBLES_*
     kCmdLetterBase = 230, // + letter size 1..3
     kCmdKeyIcons = 240,
@@ -138,6 +142,9 @@ struct App {
     bool russian = false;
     int scale = 4;
     bool topmost = true;
+    bool hideForVideo = true;
+    bool hidden = false;  // away while the user watches a video
+    int videoChecks = 0;  // in a row that disagree with `hidden`
     bool leftHanded = false;
     bool fullKeyboard = false;
     int bubbleMode = CAT_BUBBLES_CLOUDS;
@@ -445,7 +452,7 @@ void Tick() {
         const float dpiScale = std::max(1u, GetDpiForWindow(g.hwnd)) / 96.0f;
         cat_look_at(g.cat, (cursor.x - faceX) / dpiScale, (cursor.y - faceY) / dpiScale);
     }
-    if (cat_tick(g.cat, dt)) Render();
+    if (cat_tick(g.cat, dt) && !g.hidden) Render();
 }
 
 // ------------------------------------------------------------------ window management
@@ -453,6 +460,24 @@ void Tick() {
 void ApplyTopmost() {
     SetWindowPos(g.hwnd, g.topmost ? HWND_TOPMOST : HWND_NOTOPMOST, 0, 0, 0, 0,
                  SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+}
+
+void SetHidden(bool hidden) {
+    g.hidden = hidden;
+    g.videoChecks = 0;
+    if (!hidden) Render(); // the picture has not been updated meanwhile
+    ShowWindow(g.hwnd, hidden ? SW_HIDE : SW_SHOWNOACTIVATE);
+}
+
+// Once a second. The cat goes and comes back only when two checks in a row agree,
+// so a short clip or a glance at another window does not make it flicker.
+void CheckVideo() {
+    const bool hide = g.hideForVideo && IsWatchingVideo();
+    if (hide == g.hidden) {
+        g.videoChecks = 0;
+    } else if (++g.videoChecks >= 2 && !g.dragging && !g.petting) {
+        SetHidden(hide);
+    }
 }
 
 void MoveToCorner() {
@@ -638,6 +663,10 @@ void HandleCommand(UINT command) {
         g.topmost = !g.topmost;
         ApplyTopmost();
         WriteSetting(L"Topmost", g.topmost ? 1 : 0);
+    } else if (command == kCmdHideForVideo) {
+        g.hideForVideo = !g.hideForVideo;
+        WriteSetting(L"HideForVideo", g.hideForVideo ? 1 : 0);
+        if (!g.hideForVideo && g.hidden) SetHidden(false);
     } else if (command == kCmdLeftHanded) {
         g.leftHanded = !g.leftHanded;
         ApplyCatSettings();
@@ -895,6 +924,7 @@ void ShowMenu() {
         AddItem(sizeMenu, kCmdScaleBase + s, label, s == g.scale);
     }
     AddItem(windowMenu, kCmdTopmost, Text(L"Always on top", L"Поверх всех окон"), g.topmost);
+    AddItem(windowMenu, kCmdHideForVideo, Text(L"Hide while watching video", L"Прятаться во время видео"), g.hideForVideo);
     AddItem(windowMenu, kCmdCorner, Text(L"Move to corner", L"Вернуть в угол"));
 
     AddItem(menu, kCmdTuning, Text(L"Fine tuning\u2026", L"Тонкие настройки\u2026"));
@@ -921,6 +951,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
         if (wParam == kTimerId) Tick();
         if (wParam == kStatsTimer) SaveStatistics();
         if (wParam == kHeldTimer) ReleaseLostKeys();
+        if (wParam == kVideoTimer) CheckVideo();
         return 0;
     case WM_ENDSESSION:
         if (wParam) SaveStatistics();
@@ -992,6 +1023,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
     case WM_DESTROY:
         KillTimer(hwnd, kStatsTimer);
         KillTimer(hwnd, kHeldTimer);
+        KillTimer(hwnd, kVideoTimer);
         KillTimer(hwnd, kTimerId);
         RemoveTrayIcon();
         PostQuitMessage(0);
@@ -1014,6 +1046,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
     if (GetLastError() == ERROR_ALREADY_EXISTS) return 0; // one cat is enough
 
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+    const HRESULT com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
 
     g.instance = instance;
     g.russian = PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_RUSSIAN;
@@ -1027,6 +1060,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
     const int savedScale = static_cast<int>(ReadSetting(L"Scale", 0));
     g.scale = IsValidScale(savedScale) ? savedScale : DefaultScale();
     g.topmost = ReadSetting(L"Topmost", 1) != 0;
+    g.hideForVideo = ReadSetting(L"HideForVideo", 1) != 0;
     g.leftHanded = ReadSetting(L"LeftHanded", 0) != 0;
     g.fullKeyboard = ReadSetting(L"FullKeyboard", 0) != 0;
     // "BubbleMode" replaced the older on/off "Bubbles" switch.
@@ -1098,6 +1132,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
     cat_set_keyboard_blocked(g.cat, g.keyboardHook ? 0 : 1);
     SetTimer(g.hwnd, kTimerId, 16, nullptr);
     SetTimer(g.hwnd, kHeldTimer, 1000, nullptr);
+    SetTimer(g.hwnd, kVideoTimer, 1000, nullptr);
 
     MSG msg;
     while (GetMessageW(&msg, nullptr, 0, 0) > 0) {
@@ -1115,6 +1150,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
     }
     if (g.memDC) DeleteDC(g.memDC);
     cat_destroy(g.cat);
+    if (SUCCEEDED(com)) CoUninitialize();
     if (mutex) CloseHandle(mutex);
     return 0;
 }

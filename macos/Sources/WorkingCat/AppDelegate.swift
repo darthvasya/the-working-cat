@@ -12,6 +12,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var timer: Timer?
     private var lastTick = CACurrentMediaTime()
     private var lastButtons = 0
+    private var videoTimer: Timer?
+    private var videoChecks = 0 // in a row that disagree with whether the cat is on screen
     private let defaults = UserDefaults.standard
     private var statistics: Statistics!
 
@@ -28,6 +30,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var onTop: Bool {
         get { defaults.object(forKey: "onTop") as? Bool ?? true }
         set { defaults.set(newValue, forKey: "onTop") }
+    }
+
+    private var hideForVideo: Bool {
+        get { defaults.object(forKey: "hideForVideo") as? Bool ?? true }
+        set { defaults.set(newValue, forKey: "hideForVideo") }
     }
 
     private var leftHanded: Bool {
@@ -155,6 +162,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                           userInfo: nil, repeats: true)
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
+        videoTimer = Timer.scheduledTimer(timeInterval: 1, target: self, selector: #selector(checkVideo),
+                                          userInfo: nil, repeats: true)
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -195,6 +204,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
 
         if cat_tick(cat, dt) != 0 { catView.needsDisplay = true }
+    }
+
+    /// Once a second. The cat goes and comes back only when two checks in a row agree,
+    /// so a short clip or a glance at another window does not make it flicker.
+    @objc private func checkVideo() {
+        let hide = hideForVideo && VideoWatcher.isWatching
+        guard hide == panel.isVisible else {
+            videoChecks = 0
+            return
+        }
+        videoChecks += 1
+        if videoChecks >= 2 && NSEvent.pressedMouseButtons == 0 { setHidden(hide) }
+    }
+
+    private func setHidden(_ hidden: Bool) {
+        videoChecks = 0
+        if hidden { panel.orderOut(nil) } else { panel.orderFrontRegardless() }
     }
 
     private func setupScrollMonitors() {
@@ -366,6 +392,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         addChoices(Self.scales.map { "\($0)×" }, chosen: scale, firstTag: Self.scales.lowerBound,
                    #selector(chooseScale(_:)), to: addSubmenu(Strings.size, to: windowMenu))
         add(Strings.alwaysOnTop, #selector(toggleOnTop), on: onTop, to: windowMenu)
+        add(Strings.hideForVideo, #selector(toggleHideForVideo), on: hideForVideo, to: windowMenu)
         add(Strings.moveToCorner, #selector(moveToCorner), to: windowMenu)
 
         add(Strings.tuningItem, #selector(openTuning), to: menu)
@@ -587,6 +614,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func toggleLeftHanded() {
         leftHanded.toggle()
         applyCatSettings()
+    }
+
+    @objc private func toggleHideForVideo() {
+        hideForVideo.toggle()
+        if !hideForVideo && !panel.isVisible { setHidden(false) }
     }
 
     @objc private func toggleOnTop() {
