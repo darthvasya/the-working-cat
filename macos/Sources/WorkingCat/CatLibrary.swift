@@ -40,7 +40,7 @@ private struct SavedCat: Codable {
 final class CatLibrary: NSObject, ObservableObject, NSWindowDelegate {
     private let cat: OpaquePointer
     private let apply: (CatLook) -> Void
-    private let key = "savedCatsV1"
+    private let key = "savedCatsV2" // V1: trial builds with other figures and styles
     private let tr = Strings.pick
     private var window: NSWindow?
     @Published fileprivate var cats: [SavedCat] = []

@@ -26,6 +26,7 @@ int main(void) {
     cat_set_left_handed(cat, 1);
     cat_set_keyboard(cat, CAT_KEYBOARD_FULL);
     cat_set_desk_length(cat, CAT_DESK_LENGTH_MAX);
+    cat_set_eye_size(cat, CAT_EYE_SIZE_MAX);
     cat_set_pad(cat, 0);
     cat_set_perspective(cat, 1);
     cat_set_rest(cat, CAT_REST_MOUSE);
@@ -58,13 +59,16 @@ int main(void) {
     assert(cat_stats_report(stats, cat_stats_today()).keys == 1);
 
     CatLook bad = initial;
-    bad.version = 2;
+    bad.version = 1; /* counted the figures and styles differently */
     assert(!cat_apply_look(cat, &bad));
     bad = initial;
     bad.colors[CAT_PART_EYES] = CAT_EYE_COLORS;
     assert(!cat_apply_look(cat, &bad));
     bad = initial;
     bad.desk_length = CAT_DESK_LENGTH_MAX + 1;
+    assert(!cat_apply_look(cat, &bad));
+    bad = initial;
+    bad.eye_size = CAT_EYE_SIZE_MIN - 1;
     assert(!cat_apply_look(cat, &bad));
     check_look(cat, &saved);
     cat_destroy(cat);

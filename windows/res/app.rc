@@ -46,7 +46,7 @@ BEGIN
 END
 
 // Fine tuning; the texts are set at run time in the user's language.
-IDD_TUNING DIALOGEX 0, 0, 260, 112
+IDD_TUNING DIALOGEX 0, 0, 260, 132
 STYLE DS_MODALFRAME | DS_CENTER | DS_SHELLFONT | WS_POPUP | WS_CAPTION | WS_SYSMENU
 EXSTYLE WS_EX_TOPMOST
 CAPTION "Fine tuning"
@@ -61,9 +61,12 @@ BEGIN
     LTEXT "", IDC_LENGTH_LABEL, 8, 50, 112, 10
     EDITTEXT IDC_LENGTH, 122, 48, 44, 13, ES_AUTOHSCROLL | ES_RIGHT
     LTEXT "", IDC_LENGTH_RANGE, 172, 50, 84, 10
-    LTEXT "", IDC_HINT, 8, 70, 244, 10
-    DEFPUSHBUTTON "OK", IDOK, 148, 90, 50, 14
-    PUSHBUTTON "Cancel", IDCANCEL, 202, 90, 50, 14
+    LTEXT "", IDC_EYES_LABEL, 8, 70, 112, 10
+    EDITTEXT IDC_EYES, 122, 68, 44, 13, ES_AUTOHSCROLL | ES_RIGHT
+    LTEXT "", IDC_EYES_RANGE, 172, 70, 84, 10
+    LTEXT "", IDC_HINT, 8, 90, 244, 10
+    DEFPUSHBUTTON "OK", IDOK, 148, 110, 50, 14
+    PUSHBUTTON "Cancel", IDCANCEL, 202, 110, 50, 14
 END
 
 VS_VERSION_INFO VERSIONINFO
@@ -83,7 +86,7 @@ BEGIN
             VALUE "FileVersion", "0.1.0"
             VALUE "ProductName", "The Working Cat"
             VALUE "ProductVersion", "0.1.0"
-            VALUE "LegalCopyright", "(c) 2026 Victor, MIT License"
+            VALUE "LegalCopyright", "(c) 2026 Victor, MITNC-1.0 License"
             VALUE "OriginalFilename", "WorkingCat.exe"
         END
     END

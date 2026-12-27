@@ -63,6 +63,9 @@ final class Statistics: NSObject, NSWindowDelegate, ObservableObject {
     init(cat: OpaquePointer) {
         stats = cat_stats_start(cat)
         super.init()
+        // Versions before the diary became opt-in kept it here, key rankings included.
+        UserDefaults.standard.removeObject(forKey: "dailyStatsV1")
+        UserDefaults.standard.removeObject(forKey: "statsPaused")
         load()
         cat_stats_set_enabled(stats, enabled ? 1 : 0)
         let timer = Timer(timeInterval: 300, target: self, selector: #selector(save), userInfo: nil, repeats: true)

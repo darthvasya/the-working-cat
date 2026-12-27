@@ -425,6 +425,9 @@ INT_PTR CALLBACK StatsDialog(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) 
 
 void StartStatistics(CatState *cat) {
     stats = cat_stats_start(cat);
+    // Versions before the diary became opt-in kept it in the registry, key rankings included.
+    RegDeleteKeyValueW(HKEY_CURRENT_USER, kPath, L"DailyStatsV1");
+    RegDeleteKeyValueW(HKEY_CURRENT_USER, kPath, L"StatsPaused");
     DWORD length = sizeof(enabled);
     if (RegGetValueW(HKEY_CURRENT_USER, kPath, kEnabled, RRF_RT_REG_DWORD, nullptr, &enabled, &length) != ERROR_SUCCESS)
         enabled = 0;

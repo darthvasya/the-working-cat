@@ -29,6 +29,7 @@
 #include <iterator>
 #include <random>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <cwchar>
 #include <string>
@@ -43,6 +44,7 @@ namespace {
 
 constexpr UINT kTrayMessage = WM_APP + 1;
 constexpr UINT_PTR kTimerId = 1;
+constexpr UINT_PTR kHeldTimer = 3; // looks for keys whose release was never seen
 constexpr UINT kTrayId = 1;
 constexpr wchar_t kWindowClass[] = L"TheWorkingCat";
 constexpr wchar_t kRegistryPath[] = L"Software\\TheWorkingCat";
@@ -81,6 +83,7 @@ enum Command : UINT {
 constexpr double kMouseHoldMin = 0.1, kMouseHoldMax = 60.0;
 constexpr double kSleepAfterMin = 5.0, kSleepAfterMax = 3600.0;
 constexpr int kDeskLengthMin = CAT_DESK_LENGTH_MIN, kDeskLengthMax = CAT_DESK_LENGTH_MAX; // percent
+constexpr int kEyeSizeMin = CAT_EYE_SIZE_MIN, kEyeSizeMax = CAT_EYE_SIZE_MAX; // percent
 
 // Colour choices per part, in the core's order (see CAT_PART_* in cat_core.h).
 struct ColorPart {
@@ -120,6 +123,12 @@ const ColorPart kColorParts[CAT_PART_COUNT] = {
     {CAT_LETTER_COLORS, kLettersEn, kLettersRu},
 };
 
+// A key the cat holds down.
+struct HeldKey {
+    int id;
+    DWORD vk;
+};
+
 struct App {
     HINSTANCE instance = nullptr;
     HWND hwnd = nullptr;
@@ -140,6 +149,7 @@ struct App {
     bool desk = true;
     bool pad = true;
     int deskLength = 100; // percent
+    int eyeSize = 100; // percent
     int rest = CAT_REST_KEYS;
     bool perspective = false;
     int mouseHoldMs = 1500;
@@ -153,6 +163,8 @@ struct App {
 
     bool dragging = false;
     bool petting = false;
+    int modal = 0; // a dialog is open: no menu meanwhile
+    std::vector<HeldKey> heldKeys;
     POINT dragOffset{};
 
     std::vector<uint8_t> pixels;
@@ -318,14 +330,31 @@ LRESULT CALLBACK KeyboardHook(int code, WPARAM wParam, LPARAM lParam) {
     if (code == HC_ACTION && g.cat) {
         const auto *info = reinterpret_cast<const KBDLLHOOKSTRUCT *>(lParam);
         const bool down = wParam == WM_KEYDOWN || wParam == WM_SYSKEYDOWN;
+        // Not keys: text sent as characters, and the extra Ctrl and Shift that
+        // Windows makes up for AltGr and for the arrow block.
+        if (info->vkCode == VK_PACKET || (info->scanCode & 0x200u)) return CallNextHookEx(nullptr, code, wParam, lParam);
         const bool extended = (info->flags & LLKHF_EXTENDED) != 0;
         const KeyPosition pos = PositionForScanCode(info->scanCode, extended);
         const int id = info->scanCode ? static_cast<int>(info->scanCode | (extended ? 0x100u : 0u))
                                       : static_cast<int>(0x1000u | info->vkCode);
         const std::string typed = down && !pos.label ? LayoutCharacter(info) : std::string();
         cat_key_named(g.cat, id, down ? 1 : 0, pos.x, pos.row, pos.label ? pos.label : (typed.empty() ? nullptr : typed.c_str()));
+        const auto held = std::find_if(g.heldKeys.begin(), g.heldKeys.end(), [id](const HeldKey &key) { return key.id == id; });
+        if (down && held == g.heldKeys.end()) g.heldKeys.push_back({id, info->vkCode});
+        else if (!down && held != g.heldKeys.end()) g.heldKeys.erase(held);
     }
     return CallNextHookEx(nullptr, code, wParam, lParam);
+}
+
+// Windows keeps key events from the hook on the lock screen, at a UAC prompt and
+// in windows run as administrator, so a release can be missed (Win+L): a key that
+// is no longer down is let go, or the cat's paw would stay on it.
+void ReleaseLostKeys() {
+    for (size_t i = g.heldKeys.size(); i-- > 0;) {
+        if (GetAsyncKeyState(static_cast<int>(g.heldKeys[i].vk)) & 0x8000) continue;
+        cat_key(g.cat, g.heldKeys[i].id, 0, 0.0f, CAT_ROW_HOME);
+        g.heldKeys.erase(g.heldKeys.begin() + static_cast<std::ptrdiff_t>(i));
+    }
 }
 
 LRESULT CALLBACK MouseHook(int code, WPARAM wParam, LPARAM lParam) {
@@ -494,6 +523,7 @@ void ApplyCatSettings() {
     cat_set_figure(g.cat, g.figure);
     cat_set_desk(g.cat, g.desk ? 1 : 0);
     cat_set_desk_length(g.cat, g.deskLength);
+    cat_set_eye_size(g.cat, g.eyeSize);
     cat_set_pad(g.cat, g.pad ? 1 : 0);
     cat_set_perspective(g.cat, g.perspective ? 1 : 0);
     cat_set_rest(g.cat, g.rest);
@@ -516,7 +546,7 @@ void RememberEyes() {
 
 void RememberAppearance() {
     WriteSetting(L"Style", g.style);
-    WriteSetting(L"Figure", g.figure);
+    WriteSetting(L"Body", g.figure);
     WriteSetting(L"Coat", g.coat);
     WriteSetting(L"Outline", g.outline);
     for (int part = 0; part < CAT_PART_COUNT; ++part) WriteSetting(ColorSettingName(part), g.colors[part]);
@@ -526,6 +556,7 @@ void RememberAppearance() {
     WriteSetting(L"Perspective", g.perspective);
     WriteSetting(L"Desk", g.desk);
     WriteSetting(L"DeskLength", g.deskLength);
+    WriteSetting(L"EyeSize", g.eyeSize);
     WriteSetting(L"Pad", g.pad);
     WriteSetting(L"Rest", g.rest);
     WriteSetting(L"BubbleMode", g.bubbleMode);
@@ -547,6 +578,7 @@ void UseAppearance(const CatLook &look) {
     g.perspective = look.perspective != 0;
     g.desk = look.desk != 0;
     g.deskLength = look.desk_length;
+    g.eyeSize = look.eye_size;
     g.pad = look.pad != 0;
     g.rest = look.rest;
     g.bubbleMode = look.bubble_mode;
@@ -591,19 +623,22 @@ INT_PTR CALLBACK TuningDialog(HWND dialog, UINT message, WPARAM wparam, LPARAM l
         SetDlgItemTextW(dialog, IDC_SLEEP_RANGE, Text(L"5 \u2013 3600, 0 = never", L"5 \u2013 3600, 0 \u2014 никогда"));
         SetDlgItemTextW(dialog, IDC_LENGTH_LABEL, Text(L"Desk length, %", L"Длина стола, %"));
         SetDlgItemTextW(dialog, IDC_LENGTH_RANGE, Text(L"60 \u2013 300, 100 = usual", L"60 \u2013 300, обычная \u2014 100"));
+        SetDlgItemTextW(dialog, IDC_EYES_LABEL, Text(L"Eye size, %", L"Размер глаз, %"));
+        SetDlgItemTextW(dialog, IDC_EYES_RANGE, Text(L"50 \u2013 200, 100 = usual", L"50 \u2013 200, обычный \u2014 100"));
         SetDlgItemTextW(dialog, IDC_HINT, Text(L"Any numbers within the ranges, fractions too.",
                                                L"Любые числа из диапазона, можно дробные."));
         SetDlgItemTextW(dialog, IDCANCEL, Text(L"Cancel", L"Отмена"));
         SetNumber(dialog, IDC_HOLD, g.mouseHoldMs / 1000.0);
         SetNumber(dialog, IDC_SLEEP, static_cast<double>(g.sleepAfterS));
         SetNumber(dialog, IDC_LENGTH, static_cast<double>(g.deskLength));
+        SetNumber(dialog, IDC_EYES, static_cast<double>(g.eyeSize));
         SetForegroundWindow(dialog);
         SetFocus(GetDlgItem(dialog, static_cast<int>(lparam)));
         SendDlgItemMessageW(dialog, static_cast<int>(lparam), EM_SETSEL, 0, -1);
         return FALSE; // the focus is already set
     case WM_COMMAND:
         if (LOWORD(wparam) == IDOK) {
-            double hold = 0.0, sleep = 0.0, length = 0.0;
+            double hold = 0.0, sleep = 0.0, length = 0.0, eyes = 0.0;
             if (!GetNumber(dialog, IDC_HOLD, &hold) || hold < kMouseHoldMin || hold > kMouseHoldMax) {
                 MessageBoxW(dialog, Text(L"Let go of the mouse: enter a number from 0.1 to 60.",
                                          L"Отпускать мышь: введите число от 0,1 до 60."),
@@ -626,6 +661,14 @@ INT_PTR CALLBACK TuningDialog(HWND dialog, UINT message, WPARAM wparam, LPARAM l
                 SetFocus(GetDlgItem(dialog, IDC_LENGTH));
                 return TRUE;
             }
+            if (!GetNumber(dialog, IDC_EYES, &eyes) || eyes < kEyeSizeMin || eyes > kEyeSizeMax) {
+                MessageBoxW(dialog, Text(L"Eye size: enter a number from 50 to 200.",
+                                         L"Размер глаз: введите число от 50 до 200."),
+                            Text(L"Fine tuning", L"Тонкие настройки"), MB_OK | MB_ICONWARNING);
+                SetFocus(GetDlgItem(dialog, IDC_EYES));
+                return TRUE;
+            }
+            g.eyeSize = static_cast<int>(std::lround(eyes));
             g.deskLength = static_cast<int>(std::lround(length));
             g.mouseHoldMs = static_cast<int>(std::lround(hold * 1000.0));
             g.sleepAfterS = static_cast<int>(std::lround(sleep));
@@ -660,7 +703,7 @@ void HandleCommand(UINT command) {
     } else if (command >= kCmdFigureBase && command < kCmdFigureBase + CAT_BODY_COUNT) {
         g.figure = static_cast<int>(command - kCmdFigureBase);
         ApplyCatSettings();
-        WriteSetting(L"Figure", static_cast<DWORD>(g.figure));
+        WriteSetting(L"Body", static_cast<DWORD>(g.figure));
         Render();
     } else if (command >= kCmdOutlineBase && command < kCmdOutlineBase + CAT_OUTLINE_COUNT) {
         g.outline = static_cast<int>(command - kCmdOutlineBase);
@@ -679,7 +722,10 @@ void HandleCommand(UINT command) {
             cc.rgbResult = RGB((g.letterRgb >> 16) & 0xFF, (g.letterRgb >> 8) & 0xFF, g.letterRgb & 0xFF);
             cc.lpCustColors = custom;
             cc.Flags = CC_FULLOPEN | CC_RGBINIT;
-            if (!ChooseColorW(&cc)) return;
+            ++g.modal;
+            const BOOL chosen = ChooseColorW(&cc);
+            --g.modal;
+            if (!chosen) return;
             g.letterRgb = (static_cast<DWORD>(GetRValue(cc.rgbResult)) << 16) |
                           (static_cast<DWORD>(GetGValue(cc.rgbResult)) << 8) | GetBValue(cc.rgbResult);
             WriteSetting(L"LetterRgb", g.letterRgb);
@@ -706,16 +752,23 @@ void HandleCommand(UINT command) {
         Render();
     } else if (command == kCmdTuning || command == kCmdDeskLength) {
         const LPARAM first = command == kCmdDeskLength ? IDC_LENGTH : IDC_HOLD;
-        if (DialogBoxParamW(g.instance, MAKEINTRESOURCEW(IDD_TUNING), g.hwnd, TuningDialog, first) == IDOK) {
+        ++g.modal;
+        const INT_PTR answer = DialogBoxParamW(g.instance, MAKEINTRESOURCEW(IDD_TUNING), g.hwnd, TuningDialog, first);
+        --g.modal;
+        if (answer == IDOK) {
             ApplyCatSettings();
             WriteSetting(L"MouseHoldMs", static_cast<DWORD>(g.mouseHoldMs));
             WriteSetting(L"SleepAfterS", static_cast<DWORD>(g.sleepAfterS));
             WriteSetting(L"DeskLength", static_cast<DWORD>(g.deskLength));
+            WriteSetting(L"EyeSize", static_cast<DWORD>(g.eyeSize));
             Render();
         }
     } else if (command == kCmdSaveCat || command == kCmdLibrary) {
         CatLook look = cat_capture_look(g.cat);
-        if (ShowCatLibrary(g.hwnd, g.russian, command == kCmdSaveCat, &look)) UseAppearance(look);
+        ++g.modal;
+        const bool chosen = ShowCatLibrary(g.hwnd, g.russian, command == kCmdSaveCat, &look);
+        --g.modal;
+        if (chosen) UseAppearance(look);
     } else if (command == kCmdRandomCat) {
         // Everything about the cat's looks at random; hand, sizes and timings stay.
         static std::mt19937 rng{std::random_device{}()};
@@ -729,7 +782,8 @@ void HandleCommand(UINT command) {
         g.perspective = pick(2) == 1;
         g.desk = pick(4) != 0;
         g.pad = pick(4) != 0;
-        g.bubbleMode = pick(2) ? CAT_BUBBLES_FLOAT : CAT_BUBBLES_CLOUDS;
+        if (g.bubbleMode != CAT_BUBBLES_OFF) // key names switched off stay off
+            g.bubbleMode = pick(2) ? CAT_BUBBLES_FLOAT : CAT_BUBBLES_CLOUDS;
         g.letterSize = 1 + pick(3);
         g.keyIcons = pick(2) == 1;
         ApplyCatSettings();
@@ -803,13 +857,15 @@ void AddColors(HMENU menu, int part) {
 // The menu, grouped by what a setting is about: the cat, its workplace, the
 // names of keys, the drawing, the window.
 void ShowMenu() {
-    static const wchar_t *const stylesEn[] = {L"Pixel", L"Cartoon", L"Pencil sketch", L"Neon"};
-    static const wchar_t *const stylesRu[] = {L"Пиксельный", L"Мультяшный", L"Карандаш", L"Неон"};
+    if (g.modal) return; // its commands would open a second dialog over the first
+    static const wchar_t *const stylesEn[] = {L"Pixel", L"Cartoon", L"Pencil sketch"};
+    static const wchar_t *const stylesRu[] = {L"Пиксельный", L"Мультяшный", L"Карандаш"};
     static_assert(sizeof(stylesEn) / sizeof(stylesEn[0]) == CAT_STYLE_COUNT, "a name for every style");
     static const wchar_t *const coatsEn[] = {L"Ginger", L"Grey tabby", L"Black", L"Tuxedo",
-                                             L"White", L"Siamese", L"Vantablack", L"Calico"};
+                                             L"White", L"Siamese", L"Vantablack", L"Calico", L"Street tabby"};
     static const wchar_t *const coatsRu[] = {L"Рыжий", L"Серый полосатый", L"Чёрный", L"Смокинг",
-                                             L"Белый", L"Сиамский", L"Ванта-чёрный", L"Трёхцветный"};
+                                             L"Белый", L"Сиамский", L"Ванта-чёрный", L"Трёхцветный",
+                                             L"Дворовый"};
     static_assert(sizeof(coatsEn) / sizeof(coatsEn[0]) == CAT_COAT_COUNT, "a name for every coat");
     static_assert(sizeof(coatsRu) / sizeof(coatsRu[0]) == CAT_COAT_COUNT, "a name for every coat");
     static const wchar_t *const outlinesEn[] = {L"Normal", L"Thin", L"Thick", L"Tinted", L"Sticker", L"None"};
@@ -821,10 +877,10 @@ void ShowMenu() {
     static_assert(sizeof(bubblesEn) / sizeof(bubblesEn[0]) == CAT_BUBBLES_FLOAT + 1, "a name for every mode");
     static const wchar_t *const sizesEn[] = {L"Small", L"Medium", L"Large", L"Huge"};
     static const wchar_t *const sizesRu[] = {L"Мелкие", L"Средние", L"Крупные", L"Огромные"};
-    static const wchar_t *const figuresEn[] = {L"Classic", L"Chubby", L"Kitten", L"Slender",
-                                               L"Fluffy", L"Upright", L"Sitting", L"Big-eyed"};
-    static const wchar_t *const figuresRu[] = {L"Классический", L"Пухляш", L"Котёнок", L"Изящный",
-                                               L"Пушистый", L"Как человек", L"Сидящий", L"Глазастик"};
+    static const wchar_t *const figuresEn[] = {L"Classic", L"Kitten", L"Slender",
+                                               L"Fluffy", L"Upright"};
+    static const wchar_t *const figuresRu[] = {L"Классический", L"Котёнок", L"Изящный",
+                                               L"Пушистый", L"Как человек"};
     static_assert(sizeof(figuresEn) / sizeof(figuresEn[0]) == CAT_BODY_COUNT, "a name for every figure");
     const wchar_t *show = Text(L"Show", L"Показывать");
 
@@ -918,6 +974,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
     case WM_TIMER:
         if (wParam == kTimerId) Tick();
         if (wParam == kStatsTimer) SaveStatistics();
+        if (wParam == kHeldTimer) ReleaseLostKeys();
         return 0;
     case WM_ENDSESSION:
         if (wParam) SaveStatistics();
@@ -963,7 +1020,10 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
         }
         return 0;
     case WM_CAPTURECHANGED:
-        g.dragging = false;
+        if (g.dragging) { // the drag was cut short (Alt+Tab): the cat stays where it is
+            g.dragging = false;
+            SavePosition();
+        }
         if (g.petting) {
             g.petting = false;
             cat_pet(g.cat, 0);
@@ -985,6 +1045,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
         return 0;
     case WM_DESTROY:
         KillTimer(hwnd, kStatsTimer);
+        KillTimer(hwnd, kHeldTimer);
         KillTimer(hwnd, kTimerId);
         RemoveTrayIcon();
         PostQuitMessage(0);
@@ -1030,6 +1091,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
     g.pad = ReadSetting(L"Pad", 1) != 0;
     g.perspective = ReadSetting(L"Perspective", 0) != 0;
     g.rest = ReadSetting(L"Rest", CAT_REST_KEYS) == CAT_REST_MOUSE ? CAT_REST_MOUSE : CAT_REST_KEYS;
+    g.eyeSize = std::clamp(static_cast<int>(ReadSetting(L"EyeSize", 100)), kEyeSizeMin, kEyeSizeMax);
     g.deskLength = std::clamp(static_cast<int>(ReadSetting(L"DeskLength", 100)), kDeskLengthMin, kDeskLengthMax);
     g.mouseHoldMs = std::clamp(static_cast<int>(ReadSetting(L"MouseHoldMs", 1500)), 100, 60000);
     g.sleepAfterS = std::clamp(static_cast<int>(ReadSetting(L"SleepAfterS", 30)), 0, 3600);
@@ -1037,10 +1099,13 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
     if (g.letterSize < 1 || g.letterSize > 4) g.letterSize = 2;
     // "Style" replaced the older "Cartoon" switch.
     g.style = static_cast<int>(ReadSetting(L"Style", ReadSetting(L"Cartoon", 0) ? CAT_STYLE_CARTOON : CAT_STYLE_PIXEL));
-    if (g.style < 0 || g.style >= CAT_STYLE_COUNT) g.style = CAT_STYLE_PIXEL;
+    if (g.style < 0 || g.style >= CAT_STYLE_COUNT) g.style = CAT_STYLE_CARTOON; // was neon
     g.coat = static_cast<int>(ReadSetting(L"Coat", CAT_COAT_GINGER));
     if (g.coat < 0 || g.coat >= CAT_COAT_COUNT) g.coat = CAT_COAT_GINGER;
-    g.figure = static_cast<int>(ReadSetting(L"Figure", CAT_BODY_CLASSIC));
+    // "Body" replaced "Figure", which also had a chubby cat (1).
+    const int oldFigure = static_cast<int>(ReadSetting(L"Figure", 0));
+    g.figure = static_cast<int>(ReadSetting(L"Body", oldFigure >= 2 && oldFigure <= 5 ? oldFigure - 1
+                                                                                     : CAT_BODY_CLASSIC));
     if (g.figure < 0 || g.figure >= CAT_BODY_COUNT) g.figure = CAT_BODY_CLASSIC;
     g.outline = static_cast<int>(ReadSetting(L"Outline", CAT_OUTLINE_NORMAL));
     if (g.outline < 0 || g.outline >= CAT_OUTLINE_COUNT) g.outline = CAT_OUTLINE_NORMAL;
@@ -1092,6 +1157,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
     g.mouseHook = SetWindowsHookExW(WH_MOUSE_LL, MouseHook, instance, 0);
     cat_set_keyboard_blocked(g.cat, g.keyboardHook ? 0 : 1);
     SetTimer(g.hwnd, kTimerId, 16, nullptr);
+    SetTimer(g.hwnd, kHeldTimer, 1000, nullptr);
 
     MSG msg;
     while (GetMessageW(&msg, nullptr, 0, 0) > 0) {

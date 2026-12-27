@@ -10,7 +10,7 @@
 
 namespace {
 constexpr wchar_t kPath[] = L"Software\\TheWorkingCat";
-constexpr wchar_t kLibrary[] = L"SavedCatsV1";
+constexpr wchar_t kLibrary[] = L"SavedCatsV2"; // V1: trial builds with other figures and styles
 constexpr int kMaxName = 48;
 struct SavedCat {
     wchar_t name[kMaxName + 2];

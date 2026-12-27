@@ -127,8 +127,7 @@ int cat_tick(CatState *cat, double dt);
 #define CAT_STYLE_PIXEL 0   /* pixel art (default) */
 #define CAT_STYLE_CARTOON 1 /* smooth cartoon drawn at the final resolution */
 #define CAT_STYLE_SKETCH 2  /* pencil sketch: pastel colours, wobbly double lines */
-#define CAT_STYLE_NEON 3    /* dark glass with glowing outlines */
-#define CAT_STYLE_COUNT 4
+#define CAT_STYLE_COUNT 3
 void cat_set_style(CatState *cat, int style);
 
 /* Coat colours. */
@@ -140,19 +139,17 @@ void cat_set_style(CatState *cat, int style);
 #define CAT_COAT_SIAMESE 5
 #define CAT_COAT_VANTABLACK 6 /* absorbs all light: a silhouette with eyes */
 #define CAT_COAT_CALICO 7
-#define CAT_COAT_COUNT 8
+#define CAT_COAT_STREET 8 /* the usual brown tabby: dashes on the forehead, striped legs, a ringed tail */
+#define CAT_COAT_COUNT 9
 void cat_set_coat(CatState *cat, int coat);
 
 /* The cat's figure. */
 #define CAT_BODY_CLASSIC 0 /* big round head over the desk (default) */
-#define CAT_BODY_CHUBBY 1
-#define CAT_BODY_KITTEN 2
-#define CAT_BODY_SLENDER 3 /* oriental: small head, tall ears */
-#define CAT_BODY_FLUFFY 4  /* fur ruff and ear tufts */
-#define CAT_BODY_UPRIGHT 5 /* sits upright on the desk like a person, arms forward */
-#define CAT_BODY_SITTING 6 /* sits on its haunches like a cat, front paws on the keys */
-#define CAT_BODY_ROUND 7   /* a whole round cat with big round eyes and a minimal face */
-#define CAT_BODY_COUNT 8
+#define CAT_BODY_KITTEN 1
+#define CAT_BODY_SLENDER 2 /* oriental: small head, tall ears */
+#define CAT_BODY_FLUFFY 3  /* long fur: shaggy cheeks, a plume of a tail */
+#define CAT_BODY_UPRIGHT 4 /* sits upright on the desk like a person, arms forward */
+#define CAT_BODY_COUNT 5
 void cat_set_figure(CatState *cat, int figure);
 
 /* Show (1, default) or hide (0) the desk; without it the keyboard and mouse float. */
@@ -167,6 +164,11 @@ void cat_set_desk_length(CatState *cat, int percent);
 /* Width of the picture now: CAT_WIDTH, or more with a long desk. It changes only
    with cat_set_desk() and cat_set_desk_length(). */
 int cat_picture_width(const CatState *cat);
+
+/* Size of the eyes, percent of the figure's usual ones (default 100). */
+#define CAT_EYE_SIZE_MIN 50
+#define CAT_EYE_SIZE_MAX 200
+void cat_set_eye_size(CatState *cat, int percent);
 
 /* Show (1, default) or hide (0) the mouse pad. */
 void cat_set_pad(CatState *cat, int shown);
@@ -230,7 +232,7 @@ typedef struct {
     int32_t style, figure, coat, outline;
     int32_t colors[CAT_PART_COUNT];
     uint32_t letter_rgb, iris_left, iris_right;
-    int32_t left_handed, full_keyboard, desk, desk_length, pad, perspective, rest;
+    int32_t left_handed, full_keyboard, desk, desk_length, eye_size, pad, perspective, rest;
     int32_t bubble_mode, letter_size, key_icons;
 } CatLook;
 

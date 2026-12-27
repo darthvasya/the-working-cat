@@ -51,33 +51,37 @@ typedef struct {
     uint32_t fur, stripe, muzzle, chest, paw, leg, tail, tail_tip, ear_l, ear_r;
     uint32_t iris, mouth, whisker, patch_a, patch_b;
     uint32_t outline, inner_ear, nose, blush;
+    int banded; /* stripes all over: more dashes on the forehead, bands on the legs, rings on the tail */
 } Coat;
 
 static const Coat COATS[CAT_COAT_COUNT] = {
     /* ginger */
     {0xF5A65Bu, 0xD98340u, 0xFFF6ECu, 0xFFF6ECu, 0xFFF6ECu, 0xF5A65Bu, 0xF5A65Bu, 0xD98340u, 0xF5A65Bu, 0xF5A65Bu,
-     0, C_OUT, C_OUT, 0, 0, C_OUT, C_PINK, C_PINK, C_PINK},
+     0, C_OUT, C_OUT, 0, 0, C_OUT, C_PINK, C_PINK, C_PINK, 0},
     /* grey tabby */
     {0xA7ACB5u, 0x6C727Cu, 0xF4F4F6u, 0xF4F4F6u, 0xF4F4F6u, 0xA7ACB5u, 0xA7ACB5u, 0x6C727Cu, 0xA7ACB5u, 0xA7ACB5u,
-     0, C_OUT, C_OUT, 0, 0, C_OUT, C_PINK, C_PINK, C_PINK},
+     0, C_OUT, C_OUT, 0, 0, C_OUT, C_PINK, C_PINK, C_PINK, 0},
     /* black */
     {0x47414Fu, 0, 0x5B5463u, 0x5B5463u, 0x47414Fu, 0x47414Fu, 0x47414Fu, 0x47414Fu, 0x47414Fu, 0x47414Fu,
-     0xDCCF4Au, 0xD9D2DEu, 0xD9D2DEu, 0, 0, C_OUT, C_PINK, C_PINK, C_PINK},
+     0xDCCF4Au, 0xD9D2DEu, 0xD9D2DEu, 0, 0, C_OUT, C_PINK, C_PINK, C_PINK, 0},
     /* tuxedo */
     {0x47414Fu, 0, 0xFFF6ECu, 0xFFF6ECu, 0xFFF6ECu, 0x47414Fu, 0x47414Fu, 0x47414Fu, 0x47414Fu, 0x47414Fu,
-     0xB9D35Au, C_OUT, 0xD9D2DEu, 0, 0, C_OUT, C_PINK, C_PINK, C_PINK},
+     0xB9D35Au, C_OUT, 0xD9D2DEu, 0, 0, C_OUT, C_PINK, C_PINK, C_PINK, 0},
     /* white */
     {0xF8F5F0u, 0, 0xFFFFFFu, 0xFFFFFFu, 0xFFFFFFu, 0xF8F5F0u, 0xF8F5F0u, 0xE4DDD3u, 0xF8F5F0u, 0xF8F5F0u,
-     0x80B5E8u, C_OUT, C_OUT, 0, 0, C_OUT, C_PINK, C_PINK, C_PINK},
+     0x80B5E8u, C_OUT, C_OUT, 0, 0, C_OUT, C_PINK, C_PINK, C_PINK, 0},
     /* siamese: cream with dark points */
     {0xF1E4CFu, 0, 0xC9A887u, 0xF8EFE1u, 0x6E4F3Eu, 0x7D5C47u, 0x6E4F3Eu, 0x57402Fu, 0x6E4F3Eu, 0x6E4F3Eu,
-     0x6FA8DCu, C_OUT, C_OUT, 0, 0, C_OUT, C_PINK, C_PINK, C_PINK},
+     0x6FA8DCu, C_OUT, C_OUT, 0, 0, C_OUT, C_PINK, C_PINK, C_PINK, 0},
     /* vantablack: as black as the middle of a black hole, absorbs all light */
     {0x000000u, 0, 0x000000u, 0x000000u, 0x000000u, 0x000000u, 0x000000u, 0x000000u, 0x000000u, 0x000000u,
-     0xD8FF3Cu, 0x000000u, 0x000000u, 0, 0, 0x000000u, 0x000000u, 0x000000u, 0x000000u},
+     0xD8FF3Cu, 0x000000u, 0x000000u, 0, 0, 0x000000u, 0x000000u, 0x000000u, 0x000000u, 0},
     /* calico: white with ginger and black patches */
     {0xFFF8F0u, 0, 0xFFFFFFu, 0xFFFFFFu, 0xFFFFFFu, 0xFFF8F0u, 0xF5A65Bu, 0x47414Fu, 0xF5A65Bu, 0x47414Fu,
-     0, C_OUT, C_OUT, 0xF5A65Bu, 0x47414Fu, C_OUT, C_PINK, C_PINK, C_PINK},
+     0, C_OUT, C_OUT, 0xF5A65Bu, 0x47414Fu, C_OUT, C_PINK, C_PINK, C_PINK, 0},
+    /* street: brown tabby with black stripes */
+    {0xA88B68u, 0x4A3B30u, 0xEBDCC3u, 0xCDB48Fu, 0xB99D78u, 0xA88B68u, 0xA88B68u, 0x3A2E28u, 0xA88B68u, 0xA88B68u,
+     0xB4C45Au, C_OUT, 0xFBF7F0u, 0, 0, C_OUT, 0xD9A58Cu, 0xC8705Au, 0xD98C78u, 1},
 };
 
 /* The coat being drawn (set by the renderers). */
@@ -99,35 +103,25 @@ typedef struct {
     int eye_inset;                /* pixel style: eyes closer together by this */
     int small_face;               /* pixel style: a tiny face for a small head */
     int sits;                     /* sits on the desk, behind the keyboard */
-    int fluffy;                   /* fur ruff on the cheeks, tufts on the ears */
-    int cheeks;                   /* round chubby cheeks */
+    int fluffy;                   /* long fur: tufts on the cheeks and crown, a collar, a plume of a tail */
     float zx, zy;                 /* where the Z's of sleep start */
     float hips_dx, hips_dy;       /* where the haunches are: centre +-dx, body centre + dy */
     float arm_r, paw_r;           /* thickness of the front legs and size of the paws */
-    float eye_scale;              /* eye size in the smooth styles (1: classic) */
-    int big_eyes;                 /* pixel style: big round eyes in the small face */
-    int minimal;                  /* minimal face: no white muzzle, no blush */
     float arm_len;                /* length of the upper arm and of the forearm */
     int drop;                     /* how much lower the cat is when the desk is seen at an angle */
 } BodyType;
 
 static const BodyType BODIES[CAT_BODY_COUNT] = {
     /* classic */
-    {17.0f, 15.0f, 11.6f, {25.0f, 13.0f, 28.0f, 1.5f, 37.0f, 8.0f}, {27.8f, 10.5f, 28.8f, 4.5f, 33.5f, 8.2f}, 38.0f, 14.0f, 12.0f, {33.5f, 6.5f, 5.5f}, 0.0f, 10.5f, 30.5f, {{50.0f, 35.0f}, {57.0f, 31.0f}, {61.5f, 24.5f}, {61.0f, 18.0f}}, 2.3f, 1.0f, 0, 0, 0, 0, 0, 60.0f, 12.0f, 7.0f, 7.5f, 2.6f, 3.2f, 1.0f, 0, 0, 7.5f, 3},
-    /* chubby */
-    {18.0f, 16.5f, 12.0f, {24.5f, 13.5f, 27.5f, 4.5f, 35.5f, 9.5f}, {26.6f, 11.6f, 27.8f, 7.0f, 32.6f, 9.7f}, 38.5f, 17.5f, 13.0f, {34.0f, 8.0f, 6.0f}, 0.0f, 12.5f, 31.0f, {{52.0f, 36.0f}, {60.0f, 32.0f}, {64.5f, 25.0f}, {63.5f, 18.5f}}, 2.9f, 1.0f, 0, 0, 0, 0, 1, 63.0f, 12.0f, 7.0f, 7.5f, 2.6f, 3.2f, 1.0f, 0, 0, 7.5f, 3},
+    {17.0f, 15.0f, 11.6f, {25.0f, 13.0f, 28.0f, 1.5f, 37.0f, 8.0f}, {27.8f, 10.5f, 28.8f, 4.5f, 33.5f, 8.2f}, 38.0f, 14.0f, 12.0f, {33.5f, 6.5f, 5.5f}, 0.0f, 10.5f, 30.5f, {{50.0f, 35.0f}, {57.0f, 31.0f}, {61.5f, 24.5f}, {61.0f, 18.0f}}, 2.3f, 1.0f, 0, 0, 0, 0, 60.0f, 12.0f, 7.0f, 7.5f, 2.6f, 3.2f, 7.5f, 3},
     /* kitten */
-    {19.0f, 15.5f, 13.0f, {24.0f, 15.0f, 25.5f, 1.0f, 35.5f, 8.5f}, {26.3f, 12.7f, 26.8f, 4.3f, 32.6f, 8.8f}, 40.5f, 11.0f, 10.0f, {37.0f, 5.0f, 4.5f}, 0.0f, 8.0f, 34.0f, {{47.0f, 39.0f}, {53.0f, 36.0f}, {56.5f, 30.0f}, {55.5f, 24.0f}}, 1.8f, 1.0f, 0, 0, 0, 0, 0, 58.0f, 10.0f, 7.0f, 7.5f, 2.6f, 3.2f, 1.0f, 0, 0, 7.0f, 2},
+    {19.0f, 15.5f, 13.0f, {24.0f, 15.0f, 25.5f, 1.0f, 35.5f, 8.5f}, {26.3f, 12.7f, 26.8f, 4.3f, 32.6f, 8.8f}, 40.5f, 11.0f, 10.0f, {37.0f, 5.0f, 4.5f}, 0.0f, 8.0f, 34.0f, {{47.0f, 39.0f}, {53.0f, 36.0f}, {56.5f, 30.0f}, {55.5f, 24.0f}}, 1.8f, 1.0f, 0, 0, 0, 0, 58.0f, 10.0f, 7.0f, 7.5f, 2.6f, 3.2f, 7.0f, 2},
     /* slender */
-    {16.0f, 12.0f, 10.5f, {28.5f, 11.5f, 29.5f, -3.0f, 37.0f, 6.0f}, {30.0f, 9.2f, 30.4f, 0.6f, 34.8f, 6.3f}, 38.0f, 10.5f, 13.0f, {33.0f, 4.5f, 5.0f}, 0.0f, 8.0f, 30.0f, {{48.0f, 36.0f}, {55.0f, 33.0f}, {59.5f, 24.0f}, {57.5f, 13.0f}}, 1.9f, 0.84f, 1, 0, 0, 0, 0, 56.0f, 6.0f, 7.0f, 7.5f, 2.6f, 3.2f, 1.0f, 0, 0, 8.0f, 3},
+    {16.0f, 12.0f, 10.5f, {28.5f, 11.5f, 29.5f, -3.0f, 37.0f, 6.0f}, {30.0f, 9.2f, 30.4f, 0.6f, 34.8f, 6.3f}, 38.0f, 10.5f, 13.0f, {33.0f, 4.5f, 5.0f}, 0.0f, 8.0f, 30.0f, {{48.0f, 36.0f}, {55.0f, 33.0f}, {59.5f, 24.0f}, {57.5f, 13.0f}}, 1.9f, 0.84f, 1, 0, 0, 0, 56.0f, 6.0f, 7.0f, 7.5f, 2.6f, 3.2f, 8.0f, 3},
     /* fluffy */
-    {17.0f, 15.5f, 11.6f, {25.0f, 13.0f, 28.0f, 1.5f, 37.0f, 8.0f}, {27.8f, 10.5f, 28.8f, 4.5f, 33.5f, 8.2f}, 38.0f, 16.0f, 12.5f, {33.5f, 8.0f, 6.0f}, 0.0f, 11.0f, 30.5f, {{50.0f, 35.0f}, {57.0f, 31.0f}, {61.5f, 24.5f}, {61.0f, 18.0f}}, 3.3f, 1.0f, 0, 0, 0, 1, 0, 62.0f, 11.0f, 7.0f, 7.5f, 2.6f, 3.2f, 1.0f, 0, 0, 7.5f, 3},
+    {17.0f, 15.5f, 11.6f, {25.0f, 13.0f, 28.0f, 2.8f, 37.0f, 8.0f}, {28.2f, 10.4f, 29.0f, 5.5f, 33.6f, 8.2f}, 38.0f, 16.0f, 12.5f, {33.5f, 8.0f, 6.0f}, 0.0f, 11.0f, 30.5f, {{50.0f, 36.0f}, {59.0f, 32.0f}, {64.0f, 23.0f}, {60.5f, 12.5f}}, 4.0f, 1.0f, 0, 0, 0, 1, 64.0f, 8.0f, 7.0f, 7.5f, 2.9f, 3.5f, 7.5f, 3},
     /* upright: sits on its bottom like a person, arms forward */
-    {10.0f, 9.5f, 8.0f, {32.0f, 7.0f, 33.5f, -0.5f, 38.0f, 3.5f}, {33.2f, 5.9f, 33.9f, 1.9f, 36.6f, 4.1f}, 30.0f, 8.0f, 12.5f, {23.0f, 3.8f, 4.5f}, 5.2f, 5.5f, 20.0f, {{46.0f, 41.0f}, {53.0f, 40.0f}, {57.0f, 34.0f}, {55.5f, 28.0f}}, 2.0f, 0.6f, 0, 1, 1, 0, 0, 51.0f, -2.0f, 5.5f, 7.5f, 2.1f, 2.7f, 1.0f, 0, 0, 12.5f, 2},
-    /* natural: a cat sitting on its haunches at the back of the desk, front paws reaching the keyboard */
-    {9.0f, 10.5f, 8.5f, {30.5f, 5.5f, 32.0f, -2.5f, 37.5f, 1.5f}, {31.8f, 4.1f, 32.4f, -0.2f, 36.1f, 2.0f}, 23.0f, 7.0f, 9.0f, {21.0f, 4.0f, 5.0f}, 6.8f, 5.4f, 19.0f, {{47.0f, 35.0f}, {53.0f, 36.0f}, {57.5f, 33.0f}, {58.0f, 27.0f}}, 2.0f, 0.7f, 0, 1, 1, 0, 0, 51.0f, -4.0f, 6.5f, 7.5f, 2.0f, 2.6f, 1.0f, 0, 0, 12.5f, 5},
-    /* round: a whole round cat with big round eyes and a minimal face */
-    {12.0f, 11.0f, 9.5f, {31.0f, 7.0f, 32.5f, -1.0f, 38.0f, 3.5f}, {32.2f, 5.7f, 32.9f, 1.4f, 36.6f, 3.9f}, 28.0f, 10.5f, 11.5f, {0.0f, 0.0f, 0.0f}, 7.0f, 8.0f, 23.0f, {{47.0f, 38.0f}, {55.0f, 37.0f}, {60.0f, 32.0f}, {62.0f, 25.0f}}, 1.9f, 0.75f, 0, 1, 1, 0, 0, 53.0f, -2.0f, 5.5f, 7.0f, 2.3f, 2.9f, 1.6f, 1, 1, 11.0f, 3},
+    {10.0f, 9.5f, 8.0f, {32.0f, 7.0f, 33.5f, -0.5f, 38.0f, 3.5f}, {33.2f, 5.9f, 33.9f, 1.9f, 36.6f, 4.1f}, 30.0f, 8.0f, 12.5f, {23.0f, 3.8f, 4.5f}, 5.2f, 5.5f, 20.0f, {{46.0f, 41.0f}, {53.0f, 40.0f}, {57.0f, 34.0f}, {55.5f, 28.0f}}, 2.0f, 0.6f, 0, 1, 1, 0, 51.0f, -2.0f, 5.5f, 7.5f, 2.1f, 2.7f, 12.5f, 2},
 };
 
 /* The figure being drawn (set by the renderers). */
@@ -186,6 +180,7 @@ static const KeyboardTheme *keyboard_theme = &KEYBOARDS[0];
 static const MouseTheme *mouse_theme = &MICE[0];
 static const PadTheme *pad_theme = &PADS[0];
 static int eye_choice, whisker_choice, letter_choice;
+static float eye_scale = 1.0f;
 static uint32_t custom_letter = 0xFF8A3Du;
 
 /* Letters: 0 automatic, then fixed colours, the coat's and the custom one. */
@@ -353,6 +348,7 @@ typedef struct {
     int figure;                   /* CAT_BODY_* */
     int no_desk;                  /* the desk is hidden: keyboard and mouse float */
     int desk_length;              /* percent of the usual one */
+    int eye_size;                 /* percent of the usual one */
     int no_pad;                   /* the mouse pad is hidden */
     int rest;                     /* CAT_REST_* */
     int perspective;              /* the desk is seen at an angle; paws and mouse are placed accordingly */
@@ -406,6 +402,7 @@ struct CatState {
     int outline;
     int figure;
     int no_desk, no_pad, desk_length;
+    int eye_size;
     int rest;
     int perspective;
     double mouse_hold, sleep_after; /* seconds; sleep_after 0 = never */
@@ -616,23 +613,108 @@ static void composite(Image *dst, const Image *layer, uint32_t outline) {
     composite_alpha(dst, layer, outline, 255);
 }
 
-/* ---------------------------------------------------------------- scene parts */
+/* ---------------------------------------------------------------- long fur */
 
-static void draw_tail(Image *dst, Image *layer, int sway) {
-    float pts[4][2];
-    int i;
-    for (i = 0; i < 4; i++) {
-        pts[i][0] = body->tail[i][0];
-        pts[i][1] = body->tail[i][1];
-    }
-    pts[2][0] += sway * 0.5f;
-    pts[3][0] += sway;
-    clear(layer);
-    for (i = 0; i < 3; i++)
-        fill_capsule(layer, pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1], body->tail_r, coat->tail);
-    fill_ellipse(layer, pts[3][0], pts[3][1], body->tail_r + 0.3f, body->tail_r + 0.3f, coat->tail_tip);
-    composite(dst, layer, coat->outline);
+/* A tuft of a fluffy cat's fur: from the middle of its base to the tip, with
+   half of the base's width. Those on the viewer's left; all are mirrored. */
+typedef struct {
+    float x, y, tip_x, tip_y, half;
+} Tuft;
+#define CHEEK_TUFTS 3
+static const Tuft CHEEKS[CHEEK_TUFTS] = {{28.5f, 18.5f, 22.6f, 21.4f, 2.8f},
+                                         {29.5f, 22.0f, 24.2f, 25.7f, 2.8f},
+                                         {32.5f, 24.5f, 28.6f, 28.9f, 2.8f}};
+#define CROWN_TUFTS 2
+static const Tuft CROWN[CROWN_TUFTS] = {{38.4f, 7.0f, 36.9f, 4.7f, 1.5f}, {40.0f, 7.0f, 40.0f, 3.8f, 1.6f}};
+#define EAR_TUFTS 2
+static const Tuft EARS[EAR_TUFTS] = {{32.2f, 9.2f, 30.2f, 5.8f, 1.0f}, {30.4f, 10.6f, 28.6f, 7.8f, 1.0f}};
+#define COLLAR_TUFTS 1
+static const Tuft COLLAR[COLLAR_TUFTS] = {{29.0f, 25.0f, 24.2f, 29.0f, 3.2f}};
+
+static void tuft_corners(const Tuft *t, float *v) {
+    const float dx = t->tip_x - t->x, dy = t->tip_y - t->y, d = sqrtf(dx * dx + dy * dy);
+    v[0] = t->x - dy / d * t->half;
+    v[1] = t->y + dx / d * t->half;
+    v[2] = t->tip_x;
+    v[3] = t->tip_y;
+    v[4] = t->x + dy / d * t->half;
+    v[5] = t->y - dx / d * t->half;
 }
+
+/* The pixel style's tufts of a fluffy cat. */
+static void fill_tufts(Image *layer, const Tuft *t, int count, uint32_t c) {
+    int i;
+    float v[6];
+    for (i = 0; i < count; i++) {
+        tuft_corners(&t[i], v);
+        fill_triangle(layer, v[0], v[1], v[2], v[3], v[4], v[5], c);
+        fill_triangle(layer, 80.0f - v[0], v[1], 80.0f - v[2], v[3], 80.0f - v[4], v[5], c);
+    }
+}
+
+static void spline(const float (*p)[2], int n, float t, float *x, float *y) {
+    int i = (int)t, k;
+    float u, u2, u3, out[2];
+    if (i > n - 2) i = n - 2;
+    u = t - (float)i;
+    u2 = u * u;
+    u3 = u2 * u;
+    for (k = 0; k < 2; k++) {
+        float p0 = p[i > 0 ? i - 1 : 0][k], p1 = p[i][k], p2 = p[i + 1][k], p3 = p[i + 2 < n ? i + 2 : n - 1][k];
+        out[k] = 0.5f * (2 * p1 + (p2 - p0) * u + (2 * p0 - 5 * p1 + 4 * p2 - p3) * u2 + (3 * p1 - p0 - 3 * p2 + p3) * u3);
+    }
+    *x = out[0];
+    *y = out[1];
+}
+
+/* Thickness of the tail at u = 0 (root) ... 1 (tip): a fluffy one is a plume. */
+static float tail_radius(float u) {
+    if (!body->fluffy) return body->tail_r;
+    return body->tail_r * (u < 0.65f ? 0.6f + 0.4f * sinf(u / 0.65f * 1.5708f) : sqrtf(1.0f - 0.8f * (u - 0.65f) / 0.35f));
+}
+
+/* ---------------------------------------------------------------- stripes of a banded coat */
+
+/* A band across the line from (ax, ay) to (bx, by), at t along it; v gets its
+   ends, half wide on either side of the line. */
+static void band_across(float ax, float ay, float bx, float by, float t, float half, float *v) {
+    const float dx = bx - ax, dy = by - ay, d = sqrtf(dx * dx + dy * dy) + 0.001f;
+    const float x = ax + dx * t, y = ay + dy * t;
+    v[0] = x - dy / d * half;
+    v[1] = y + dx / d * half;
+    v[2] = x + dy / d * half;
+    v[3] = y - dx / d * half;
+}
+
+#define TAIL_RINGS 4
+static void tail_ring(const float (*pts)[2], int i, float *v) {
+    const float u = 0.34f + 0.15f * (float)i;
+    float ax, ay, bx, by;
+    spline(pts, 4, 3.0f * u - 0.05f, &ax, &ay);
+    spline(pts, 4, 3.0f * u + 0.05f, &bx, &by);
+    band_across(ax, ay, bx, by, 0.5f, tail_radius(u) - 0.55f, v);
+}
+
+/* Shoulder, elbow, paw: bands on the upper arm, then on the forearm. */
+#define ARM_BANDS 4
+static void arm_band(int i, float sx, float sy, float ex, float ey, float px, float py, float *v) {
+    static const float at[ARM_BANDS] = {0.35f, 0.75f, 0.2f, 0.52f};
+    const float half = body->arm_r - 0.42f;
+    if (i < 2) band_across(sx, sy, ex, ey, at[i], half, v);
+    else band_across(ex, ey, px, py, at[i], half, v);
+}
+
+/* Stripes on the viewer's left side of the body, from its edge inwards. */
+#define BODY_BANDS 4
+static void body_band(int i, float *v) {
+    const float k = -0.3f + 0.25f * (float)i, edge = body->brx * sqrtf(1.0f - k * k);
+    v[0] = 40.0f - edge + 0.5f;
+    v[1] = body->by + k * body->bry;
+    v[2] = v[0] + body->brx * 0.38f;
+    v[3] = v[1] + 0.8f;
+}
+
+/* ---------------------------------------------------------------- scene parts */
 
 /* Paint an ellipse only over pixels the layer already has (coat patches). */
 static void paint_patch(Image *layer, float cx, float cy, float rx, float ry, uint32_t c) {
@@ -644,8 +726,48 @@ static void paint_patch(Image *layer, float cx, float cy, float rx, float ry, ui
         }
 }
 
+/* Paint a one pixel wide line only over pixels the layer already has (stripes). */
+static void paint_band(Image *layer, const float *v, uint32_t c) {
+    int i;
+    for (i = 0; i <= 16; i++) {
+        const int x = (int)floorf(v[0] + (v[2] - v[0]) * (float)i / 16.0f);
+        const int y = (int)floorf(v[1] + (v[3] - v[1]) * (float)i / 16.0f);
+        if (opaque(layer, x + layer->ox, y + layer->oy)) put(layer, x, y, c);
+    }
+}
+
+static void draw_tail(Image *dst, Image *layer, int sway) {
+    float pts[4][2];
+    int i;
+    for (i = 0; i < 4; i++) {
+        pts[i][0] = body->tail[i][0];
+        pts[i][1] = body->tail[i][1];
+    }
+    pts[2][0] += sway * 0.5f;
+    pts[3][0] += sway;
+    clear(layer);
+    if (body->fluffy) {
+        for (i = 0; i <= 24; i++) {
+            float x, y, r = tail_radius((float)i / 24.0f);
+            spline((const float (*)[2])pts, 4, (float)i / 8.0f, &x, &y);
+            fill_ellipse(layer, x, y, r, r, i > 18 ? coat->tail_tip : coat->tail);
+        }
+    } else {
+        for (i = 0; i < 3; i++)
+            fill_capsule(layer, pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1], body->tail_r, coat->tail);
+        fill_ellipse(layer, pts[3][0], pts[3][1], body->tail_r + 0.3f, body->tail_r + 0.3f, coat->tail_tip);
+    }
+    for (i = 0; coat->banded && i < TAIL_RINGS; i++) {
+        float v[4];
+        tail_ring((const float (*)[2])pts, i, v);
+        paint_band(layer, v, coat->stripe);
+    }
+    composite(dst, layer, coat->outline);
+}
+
 static void draw_body(Image *dst, Image *layer) {
     const BodyType *b = body;
+    int i;
     clear(layer);
     fill_ellipse(layer, 40.0f, b->by, b->brx, b->bry, coat->fur);
     if (b->hips > 0.0f) {
@@ -654,102 +776,56 @@ static void draw_body(Image *dst, Image *layer) {
     }
     if (coat->patch_a)
         paint_patch(layer, 40.0f + 0.71f * b->brx, b->by - 0.25f * b->bry, 0.43f * b->brx, 0.42f * b->bry, coat->patch_a);
+    for (i = 0; coat->banded && i < BODY_BANDS; i++) {
+        float v[4];
+        body_band(i, v);
+        paint_band(layer, v, coat->stripe);
+        v[0] = 80.0f - v[0];
+        v[2] = 80.0f - v[2];
+        paint_band(layer, v, coat->stripe);
+    }
     if (body_cut) {
         int x, y;
         for (y = body_cut + layer->oy; y < H; y++)
             for (x = 0; x < W; x++) memset(layer->px + (y * W + x) * 4, 0, 4);
     }
     composite(dst, layer, coat->outline);
-    if (b->chest[1] > 0.0f) fill_ellipse(dst, 40.0f, b->chest[0], b->chest[1], b->chest[2], coat->chest);
+    fill_ellipse(dst, 40.0f, b->chest[0], b->chest[1], b->chest[2], coat->chest);
 }
 
-static void draw_eye(Image *im, int x, int y, int state, uint32_t iris) {
-    if (state == EYES_OPEN) {
-        uint32_t ring = iris ? iris : C_EYE;
-        fill_rect(im, x + 1, y, x + 2, y, ring);
-        fill_rect(im, x, y + 1, x + 3, y + 3, ring);
-        fill_rect(im, x + 1, y + 4, x + 2, y + 4, ring);
-        if (iris) fill_rect(im, x + 1, y + 1, x + 2, y + 3, C_EYE); /* pupil */
-        put(im, x + 1, y + 1, C_SHINE);
-        put(im, x + 1, y + 2, iris ? C_EYE : C_SHINE);
-    } else if (state == EYES_BLINK) {
-        fill_rect(im, x, y + 3, x + 3, y + 3, C_EYE);
-    } else if (state == EYES_HAPPY) { /* ^ ^ */
-        put(im, x, y + 3, C_EYE);
-        fill_rect(im, x + 1, y + 2, x + 2, y + 2, C_EYE);
-        put(im, x + 3, y + 3, C_EYE);
-    } else {
-        put(im, x, y + 2, C_EYE);
-        fill_rect(im, x + 1, y + 3, x + 2, y + 3, C_EYE);
-        put(im, x + 3, y + 2, C_EYE);
-    }
-}
-
-/* Eyes of the tiny face: 3 x 3. */
-static void draw_small_eye(Image *im, int x, int y, int state, uint32_t iris) {
-    if (state == EYES_OPEN) {
-        fill_rect(im, x, y, x + 2, y + 2, iris ? iris : C_EYE);
-        if (iris) fill_rect(im, x + 1, y, x + 1, y + 2, C_EYE);
-        put(im, x, y, C_SHINE);
-    } else if (state == EYES_BLINK) {
-        fill_rect(im, x, y + 2, x + 2, y + 2, C_EYE);
-    } else if (state == EYES_HAPPY) {
-        put(im, x, y + 2, C_EYE);
-        put(im, x + 1, y + 1, C_EYE);
-        put(im, x + 2, y + 2, C_EYE);
-    } else {
-        put(im, x, y + 1, C_EYE);
-        put(im, x + 1, y + 2, C_EYE);
-        put(im, x + 2, y + 1, C_EYE);
-    }
-}
-
-/* Big round eyes: 5 x 5. */
-static void draw_round_eye(Image *im, int x, int y, int state, uint32_t iris) {
-    if (state == EYES_OPEN) {
-        uint32_t ring = iris ? iris : C_EYE;
-        fill_rect(im, x + 1, y, x + 3, y, ring);
-        fill_rect(im, x, y + 1, x + 4, y + 3, ring);
-        fill_rect(im, x + 1, y + 4, x + 3, y + 4, ring);
-        if (iris) fill_rect(im, x + 2, y + 1, x + 3, y + 3, C_EYE); /* pupil */
-        put(im, x + 1, y + 1, C_SHINE);
-        put(im, x + 3, y + 3, iris ? ring : C_SHINE);
-    } else if (state == EYES_BLINK) {
-        fill_rect(im, x, y + 3, x + 4, y + 3, C_EYE);
-    } else if (state == EYES_HAPPY) {
-        put(im, x, y + 3, C_EYE);
-        fill_rect(im, x + 1, y + 2, x + 3, y + 2, C_EYE);
-        put(im, x + 4, y + 3, C_EYE);
-    } else {
-        put(im, x, y + 2, C_EYE);
-        fill_rect(im, x + 1, y + 3, x + 3, y + 3, C_EYE);
-        put(im, x + 4, y + 2, C_EYE);
+/* The pixel style's pair of eyes: usually w x h pixels, around (cx, cy) on the
+   viewer's left and mirrored on the right, then shifted by the look. */
+static void draw_eyes(Image *im, float cx, float cy, int w, int h, int state, int look_x, int look_y) {
+    int side;
+    w = (int)fmaxf(2.0f, floorf((float)w * eye_scale + 0.5f));
+    h = (int)fmaxf(2.0f, floorf((float)h * eye_scale + 0.5f));
+    for (side = 0; side < 2; side++) {
+        const int left = (int)floorf(cx - (float)w * 0.5f);
+        const int x = (side ? 80 - left - w : left) + look_x, y = (int)floorf(cy - (float)h * 0.5f) + look_y;
+        const int line = y + h * 2 / 3; /* where closed eyes are drawn */
+        const uint32_t iris = eye_iris(side);
+        if (state == EYES_OPEN) {
+            const float mx = (float)x + (float)w * 0.5f, my = (float)y + (float)h * 0.5f;
+            const int rim_x = w > 3, rim_y = h > 3, shine = w > 5 ? w / 4 + 1 : 1;
+            fill_ellipse(im, mx, my, (float)w * 0.5f, (float)h * 0.5f, iris ? iris : C_EYE);
+            if (iris && rim_x && rim_y) fill_ellipse(im, mx, my, (float)w * 0.5f - 1.0f, (float)h * 0.5f - 1.0f, C_EYE); /* pupil */
+            else if (iris) fill_rect(im, x + 1, y, x + (w > 2 ? w - 2 : 1), y + h - 1, C_EYE);
+            fill_rect(im, x + rim_x, y + rim_y, x + rim_x + shine - 1,
+                      y + rim_y + (rim_x && rim_y && !iris ? shine : shine - 1), C_SHINE);
+        } else if (state == EYES_BLINK) {
+            fill_rect(im, x, line, x + w - 1, line, C_EYE);
+        } else { /* happy ^ ^ or asleep */
+            const int ends = state == EYES_HAPPY ? line : line - 1, middle = state == EYES_HAPPY ? line - 1 : line;
+            put(im, x, ends, C_EYE);
+            if (w > 2) fill_rect(im, x + 1, middle, x + w - 2, middle, C_EYE);
+            put(im, x + w - 1, ends, C_EYE);
+        }
     }
 }
 
 /* The face of a small head (pixel style), around the head centre. */
 static void draw_small_face(Image *dst, int eyes, int look_x, int look_y, int smile, int whiskers) {
     int y = (int)floorf(body->hy + 0.5f);
-    if (body->big_eyes) { /* big round eyes, tiny nose and mouth, nothing else */
-        draw_round_eye(dst, 33 + look_x, y - 3 + look_y, eyes, eye_iris(0));
-        draw_round_eye(dst, 42 + look_x, y - 3 + look_y, eyes, eye_iris(1));
-        fill_rect(dst, 39, y + 3, 40, y + 3, coat->nose);
-        if (smile) {
-            fill_rect(dst, 38, y + 4, 41, y + 4, C_OUT);
-            fill_rect(dst, 39, y + 5, 40, y + 5, C_PINK);
-        } else {
-            put(dst, 38, y + 5, coat->mouth);
-            fill_rect(dst, 39, y + 4, 40, y + 4, coat->mouth);
-            put(dst, 41, y + 5, coat->mouth);
-        }
-        if (whiskers && whiskers_shown()) {
-            draw_line(dst, 36, y + 4, 30, y + 3, whisker_color());
-            draw_line(dst, 36, y + 5, 30, y + 6, whisker_color());
-            draw_line(dst, 43, y + 4, 49, y + 3, whisker_color());
-            draw_line(dst, 43, y + 5, 49, y + 6, whisker_color());
-        }
-        return;
-    }
     if (coat->stripe) {
         fill_rect(dst, 39, y - 6, 40, y - 5, coat->stripe);
         put(dst, 36, y - 5, coat->stripe);
@@ -767,8 +843,7 @@ static void draw_small_face(Image *dst, int eyes, int look_x, int look_y, int sm
         put(dst, 38, y + 4, coat->mouth);
         put(dst, 41, y + 4, coat->mouth);
     }
-    draw_small_eye(dst, 35 + look_x, y - 2 + look_y, eyes, eye_iris(0));
-    draw_small_eye(dst, 42 + look_x, y - 2 + look_y, eyes, eye_iris(1));
+    draw_eyes(dst, 36.5f, y - 0.5f, 3, 3, eyes, look_x, look_y);
     if (whiskers && whiskers_shown()) {
         draw_line(dst, 37, y + 3, 31, y + 2, whisker_color());
         draw_line(dst, 37, y + 4, 31, y + 5, whisker_color());
@@ -790,6 +865,10 @@ static void draw_big_face(Image *dst, int eyes, int look_x, int look_y, int smil
         fill_rect(dst, 77 - edge, 16 + dy, 78 - edge, 16 + dy, coat->stripe);
         put(dst, edge + 1, 18 + dy, coat->stripe);
         put(dst, 78 - edge, 18 + dy, coat->stripe);
+        if (coat->banded) { /* a second row of dashes */
+            fill_rect(dst, 37, 11 + dy, 37, 12 + dy, coat->stripe);
+            fill_rect(dst, 42, 11 + dy, 42, 12 + dy, coat->stripe);
+        }
     }
 
     /* muzzle, blush, nose, mouth */
@@ -815,8 +894,7 @@ static void draw_big_face(Image *dst, int eyes, int look_x, int look_y, int smil
         fill_rect(dst, 41, 23 + dy, 42, 23 + dy, coat->mouth);
     }
 
-    draw_eye(dst, 31 + inset + look_x, 14 + dy + look_y, eyes, eye_iris(0));
-    draw_eye(dst, 45 - inset + look_x, 14 + dy + look_y, eyes, eye_iris(1));
+    draw_eyes(dst, 33.0f + inset, 16.5f + dy, 4, 5, eyes, look_x, look_y);
 
     if (whiskers && whiskers_shown()) {
         draw_line(dst, 33, 23 + dy, edge - 3, 22 + dy, whisker_color());
@@ -826,35 +904,17 @@ static void draw_big_face(Image *dst, int eyes, int look_x, int look_y, int smil
     }
 }
 
-/* Fur ruff on the cheeks and tufts on the ear tips of a fluffy cat. */
-static void fluffy_bits(Image *layer) {
-    const float dy = body->hy - 17.0f, *e = body->ear;
-    static const float ruff[3][6] = {{26.0f, 18.5f, 21.0f, 22.5f, 28.0f, 23.5f},
-                                     {27.5f, 22.5f, 23.0f, 27.5f, 31.0f, 26.0f},
-                                     {31.0f, 25.5f, 28.5f, 30.0f, 35.0f, 27.5f}};
-    int i;
-    for (i = 0; i < 3; i++) {
-        const float *r = ruff[i];
-        fill_triangle(layer, r[0], r[1] + dy, r[2], r[3] + dy, r[4], r[5] + dy, coat->fur);
-        fill_triangle(layer, 80.0f - r[0], r[1] + dy, 80.0f - r[2], r[3] + dy, 80.0f - r[4], r[5] + dy, coat->fur);
-    }
-    fill_triangle(layer, e[2] - 0.4f, e[3] + 1.5f, e[2] - 0.9f, e[3] - 3.5f, e[2] + 1.3f, e[3] + 0.5f, coat->ear_l);
-    fill_triangle(layer, 80.0f - e[2] + 0.4f, e[3] + 1.5f, 80.0f - e[2] + 0.9f, e[3] - 3.5f, 80.0f - e[2] - 1.3f,
-                  e[3] + 0.5f, coat->ear_r);
-}
-
 static void draw_head(Image *dst, Image *layer, int eyes, int look_x, int look_y, int smile, int whiskers) {
     const BodyType *b = body;
     const float *e = b->ear, *n = b->inner;
     clear(layer);
     fill_triangle(layer, e[0], e[1], e[2], e[3], e[4], e[5], coat->ear_l);
     fill_triangle(layer, 80.0f - e[0], e[1], 80.0f - e[2], e[3], 80.0f - e[4], e[5], coat->ear_r);
-    if (b->fluffy) fluffy_bits(layer);
-    fill_ellipse(layer, 40.0f, b->hy, b->hrx, b->hry, coat->fur);
-    if (b->cheeks) {
-        fill_ellipse(layer, 40.0f - b->hrx + 4.5f, b->hy + 4.0f, 5.5f, 4.5f, coat->fur);
-        fill_ellipse(layer, 40.0f + b->hrx - 4.5f, b->hy + 4.0f, 5.5f, 4.5f, coat->fur);
+    if (b->fluffy) {
+        fill_tufts(layer, CHEEKS, CHEEK_TUFTS, coat->fur);
+        fill_tufts(layer, CROWN, CROWN_TUFTS, coat->fur);
     }
+    fill_ellipse(layer, 40.0f, b->hy, b->hrx, b->hry, coat->fur);
     if (coat->patch_a) {
         paint_patch(layer, 40.0f - 0.6f * b->hrx, b->hy - 0.69f * b->hry, 0.57f * b->hrx, 0.6f * b->hry, coat->patch_a);
         paint_patch(layer, 40.0f + 0.73f * b->hrx, b->hy - 0.78f * b->hry, 0.43f * b->hrx, 0.47f * b->hry,
@@ -864,6 +924,7 @@ static void draw_head(Image *dst, Image *layer, int eyes, int look_x, int look_y
 
     fill_triangle(dst, n[0], n[1], n[2], n[3], n[4], n[5], coat->inner_ear);
     fill_triangle(dst, 80.0f - n[0], n[1], 80.0f - n[2], n[3], 80.0f - n[4], n[5], coat->inner_ear);
+    if (b->fluffy) fill_tufts(dst, EARS, EAR_TUFTS, coat->chest);
 
     if (b->small_face) draw_small_face(dst, eyes, look_x, look_y, smile, whiskers);
     else draw_big_face(dst, eyes, look_x, look_y, smile, whiskers);
@@ -1473,10 +1534,17 @@ static void elbow_of(float sx, float sy, float px, float py, float side, float *
 
 static void draw_arm(Image *dst, Image *layer, float sx, float sy, int px, int py, float side) {
     float ex, ey;
+    int i;
     elbow_of(sx, sy, px + 0.5f, py + 0.5f, side, &ex, &ey);
     clear(layer);
     fill_capsule(layer, sx, sy, ex, ey, body->arm_r, coat->leg);
     fill_capsule(layer, ex, ey, px + 0.5f, py + 0.5f, body->arm_r, coat->leg);
+    for (i = 0; coat->banded && i < ARM_BANDS; i++) {
+        float v[4];
+        if (i == 2 && body->arm_len < 9.0f) continue; /* too tight at the elbow for whole pixels */
+        arm_band(i, sx, sy, ex, ey, px + 0.5f, py + 0.5f, v);
+        paint_band(layer, v, coat->stripe);
+    }
     fill_ellipse(layer, px + 0.5f, py + 0.5f, body->paw_r, body->paw_r * 0.94f, coat->paw);
     composite(dst, layer, coat->outline);
     put(dst, px - 1, py + 2, coat->outline);
@@ -1507,6 +1575,7 @@ static void draw_z(Image *layer, int x, int y, int n) {
 static void use_colors(const Pose *p) {
     coat = &COATS[p->coat];
     eye_choice = p->colors[CAT_PART_EYES];
+    eye_scale = (float)p->eye_size / 100.0f;
     whisker_choice = p->colors[CAT_PART_WHISKERS];
     odd_iris[0] = p->odd_iris[0];
     odd_iris[1] = p->odd_iris[1];
@@ -1542,8 +1611,7 @@ typedef struct {
     float clip[4];        /* x0, y0, x1, y1 in picture pixels (after the offset) */
     float alpha;          /* opacity of what is drawn */
     uint32_t ink;         /* what INK means for the part being drawn */
-    int mode;             /* CAT_STYLE_CARTOON, _SKETCH or _NEON */
-    uint32_t neon;        /* glow colour of the part (neon style; 0 = no glow) */
+    int mode;             /* CAT_STYLE_CARTOON, or _SKETCH */
     int exact;            /* draw colours as given (eyes) */
     int tilted;           /* shapes lie on the desk seen in perspective */
     float ow;             /* outline width for the current outline style */
@@ -1646,15 +1714,6 @@ static void sm_raw(Smooth *c, SdfFn f, const float *k, float bx0, float by0, flo
 #define C_PAPER 0xFFFCF4u    /* what sketch colours fade towards */
 
 
-/* A glowing version of a colour for the neon style. */
-static uint32_t neon_of(uint32_t c) {
-    int r = (int)(c >> 16) & 255, g = (int)(c >> 8) & 255, b = (int)c & 255;
-    int mx = r > g ? (r > b ? r : b) : (g > b ? g : b), mn = r < g ? (r < b ? r : b) : (g < b ? g : b);
-    if (mx < 60) return 0xC77DFFu;                      /* black things glow violet */
-    if ((mx - mn) * 100 < mx * 18) return mx > 200 ? 0xC8F8FFu : 0x8FE3FFu; /* white and grey: icy */
-    return mix((uint32_t)((r * 255 / mx) << 16 | (g * 255 / mx) << 8 | (b * 255 / mx)), 0xFFFFFFu, 0.15f);
-}
-
 /* Draw a shape in the current style: INK means outline/line, anything else a fill. */
 static void sm_shape(Smooth *c, SdfFn f, const float *k, float bx0, float by0, float bx1, float by1,
                      float grow, uint32_t color) {
@@ -1675,29 +1734,15 @@ static void sm_shape(Smooth *c, SdfFn f, const float *k, float bx0, float by0, f
             return;
         }
         color = color ? mix(mix(color, 0xB8B8B8u, 0.15f), C_PAPER, 0.42f) : 0;
-    } else if (c->mode == CAT_STYLE_NEON && !c->exact) {
-        if (color == INK) {
-            if (!c->neon) { /* nothing glows on a Vantablack cat */
-                sm_raw(c, f, k, bx0, by0, bx1, by1, grow, 0, 1.0f);
-                return;
-            }
-            sm_raw(c, f, k, bx0, by0, bx1, by1, grow + 0.9f, c->neon, 0.14f);
-            sm_raw(c, f, k, bx0, by0, bx1, by1, grow + 0.45f, c->neon, 0.3f);
-            sm_raw(c, f, k, bx0, by0, bx1, by1, grow, c->neon, 1.0f);
-            return;
-        }
-        if (color != C_HOT && color != C_HOT_S && color != C_SHINE) /* dark glass, light things a bit lit */
-            color = mix(0x05060Cu, color, 0.07f + 0.23f * luma(color));
     } else if (color == INK) {
         color = c->ink;
     }
     sm_raw(c, f, k, bx0, by0, bx1, by1, grow, color, 1.0f);
 }
 
-/* Colours of a part's lines: its glow (neon) and its outline, which follows the
-   part's own colour with tinted outlines. ink 0 (Vantablack) never changes. */
+/* Colour of a part's outline, which follows the part's own colour with tinted
+   outlines. ink 0 (Vantablack) never changes. */
 static void part_colors(Smooth *c, uint32_t base, uint32_t ink) {
-    c->neon = ink == 0 ? 0 : neon_of(base);
     c->ink = outline_mode == CAT_OUTLINE_TINTED && ink != 0 ? darker(base) : ink;
 }
 
@@ -1845,28 +1890,19 @@ static void sm_curve(Smooth *c, float x0, float y0, float x1, float y1, float x2
 /* ---- cartoon parts (same coordinates as the pixel skin) */
 
 /* Point at t (0..n-1) on a Catmull-Rom spline through n points. */
-static void spline(const float (*p)[2], int n, float t, float *x, float *y) {
-    int i = (int)t, k;
-    float u, u2, u3, out[2];
-    if (i > n - 2) i = n - 2;
-    u = t - (float)i;
-    u2 = u * u;
-    u3 = u2 * u;
-    for (k = 0; k < 2; k++) {
-        float p0 = p[i > 0 ? i - 1 : 0][k], p1 = p[i][k], p2 = p[i + 1][k], p3 = p[i + 2 < n ? i + 2 : n - 1][k];
-        out[k] = 0.5f * (2 * p1 + (p2 - p0) * u + (2 * p0 - 5 * p1 + 4 * p2 - p3) * u2 + (3 * p1 - p0 - 3 * p2 + p3) * u3);
-    }
-    *x = out[0];
-    *y = out[1];
-}
 
 /* Coat line colours equal to the outline colour follow the style's ink. */
 static uint32_t ink_or(uint32_t color) { return color == C_OUT ? INK : color; }
 
+/* A stripe across a leg, the tail or the side of the body. */
+static void toon_band(Smooth *c, const float *v, float r) {
+    sm_capsule(c, v[0], v[1], v[2], v[3], r, 0.0f, coat->stripe);
+}
+
 static void toon_tail(Smooth *c, int sway) {
     float pts[4][2];
     int pass, i;
-    const int steps = 18;
+    const int steps = 36;
     for (i = 0; i < 4; i++) {
         pts[i][0] = body->tail[i][0];
         pts[i][1] = body->tail[i][1];
@@ -1879,11 +1915,18 @@ static void toon_tail(Smooth *c, int sway) {
         for (i = 1; i <= steps; i++) {
             float x, y;
             spline((const float (*)[2])pts, 4, 3.0f * (float)i / (float)steps, &x, &y);
-            sm_capsule(c, px, py, x, y, body->tail_r, g, pass ? coat->tail : INK);
+            sm_capsule(c, px, py, x, y, tail_radius((float)i / (float)steps), g,
+                       !pass ? INK : body->fluffy && i > 28 ? coat->tail_tip : coat->tail);
             px = x;
             py = y;
         }
-        sm_ellipse(c, pts[3][0], pts[3][1], body->tail_r + 0.3f, body->tail_r + 0.3f, g, pass ? coat->tail_tip : INK);
+        if (!body->fluffy)
+            sm_ellipse(c, pts[3][0], pts[3][1], body->tail_r + 0.3f, body->tail_r + 0.3f, g, pass ? coat->tail_tip : INK);
+    }
+    for (i = 0; coat->banded && i < TAIL_RINGS; i++) {
+        float v[4];
+        tail_ring((const float (*)[2])pts, i, v);
+        toon_band(c, v, 0.55f);
     }
 }
 
@@ -1900,9 +1943,20 @@ static void sm_patch(Smooth *c, float cx, float cy, float rx, float ry, float hx
     sm_shape(c, sdf_patch, k, cx - rx, cy - ry, cx + rx, cy + ry, 0.0f, color);
 }
 
+/* The smooth styles' tufts of a fluffy cat, with soft tips. */
+static void toon_tufts(Smooth *c, const Tuft *t, int count, float grow, uint32_t color) {
+    int i;
+    float v[6];
+    for (i = 0; i < count; i++) {
+        tuft_corners(&t[i], v);
+        sm_triangle(c, v[0], v[1], v[2], v[3], v[4], v[5], grow + 0.4f, color);
+        sm_triangle(c, 80.0f - v[0], v[1], 80.0f - v[2], v[3], 80.0f - v[4], v[5], grow + 0.4f, color);
+    }
+}
+
 static void toon_body(Smooth *c) {
     const BodyType *b = body;
-    int pass;
+    int pass, i;
     if (body_cut) sm_clip(c, -1000.0f, -1000.0f, 1000.0f, (float)body_cut);
     for (pass = 0; pass < 2; pass++) {
         float g = pass ? 0.0f : c->ow;
@@ -1916,25 +1970,37 @@ static void toon_body(Smooth *c) {
     if (coat->patch_a)
         sm_patch(c, 40.0f + 0.71f * b->brx, b->by - 0.25f * b->bry, 0.43f * b->brx, 0.42f * b->bry, 40.0f, b->by,
                  b->brx, b->bry, coat->patch_a);
-    if (b->chest[1] > 0.0f) sm_ellipse(c, 40.0f, b->chest[0], b->chest[1], b->chest[2], 0.0f, coat->chest);
+    for (i = 0; coat->banded && i < BODY_BANDS; i++) {
+        float v[4];
+        body_band(i, v);
+        toon_band(c, v, 0.5f);
+        v[0] = 80.0f - v[0];
+        v[2] = 80.0f - v[2];
+        toon_band(c, v, 0.5f);
+    }
+    sm_ellipse(c, 40.0f, b->chest[0], b->chest[1], b->chest[2], 0.0f, coat->chest);
+    if (b->fluffy) {
+        toon_tufts(c, COLLAR, COLLAR_TUFTS, c->ow, INK);
+        toon_tufts(c, COLLAR, COLLAR_TUFTS, 0.0f, coat->chest);
+    }
     sm_noclip(c);
 }
 
 static void toon_eye(Smooth *c, float x, float y, int state, uint32_t iris, float f) {
-    uint32_t dark = c->mode == CAT_STYLE_NEON && c->neon ? c->neon : C_EYE;
     const float line = f < 0.8f ? 0.26f : 0.32f;
+    f *= eye_scale;
     c->exact = 1;
     if (state == EYES_OPEN) {
-        sm_ellipse(c, x, y, 2.1f * f, 2.6f * f, 0.0f, iris ? iris : dark);
+        sm_ellipse(c, x, y, 2.1f * f, 2.6f * f, 0.0f, iris ? iris : C_EYE);
         if (iris) sm_ellipse(c, x, y + 0.1f * f, 1.1f * f, 2.0f * f, 0.0f, C_EYE);
         sm_ellipse(c, x - 0.7f * f, y - 0.9f * f, 0.8f * f, 0.8f * f, 0.0f, C_SHINE);
         sm_ellipse(c, x + 0.7f * f, y + 0.9f * f, 0.38f * f, 0.38f * f, 0.0f, C_SHINE);
     } else if (state == EYES_BLINK) {
-        sm_curve(c, x - 2.0f * f, y + 0.5f * f, x, y + 1.1f * f, x + 2.0f * f, y + 0.5f * f, line, dark);
+        sm_curve(c, x - 2.0f * f, y + 0.5f * f, x, y + 1.1f * f, x + 2.0f * f, y + 0.5f * f, line, C_EYE);
     } else if (state == EYES_HAPPY) {
-        sm_curve(c, x - 1.9f * f, y + 1.0f * f, x, y - 1.2f * f, x + 1.9f * f, y + 1.0f * f, line + 0.04f, dark);
+        sm_curve(c, x - 1.9f * f, y + 1.0f * f, x, y - 1.2f * f, x + 1.9f * f, y + 1.0f * f, line + 0.04f, C_EYE);
     } else {
-        sm_curve(c, x - 1.9f * f, y + 0.2f * f, x, y + 2.0f * f, x + 1.9f * f, y + 0.2f * f, line, dark);
+        sm_curve(c, x - 1.9f * f, y + 0.2f * f, x, y + 2.0f * f, x + 1.9f * f, y + 0.2f * f, line, C_EYE);
     }
     c->exact = 0;
 }
@@ -1944,7 +2010,7 @@ static void toon_eye(Smooth *c, float x, float y, int state, uint32_t iris, floa
 static float fx(float x) { return 40.0f + (x - 40.0f) * body->face; }
 static float fy(float y) { return body->hy + (y - 17.0f) * body->face; }
 
-/* A triangle drawn a little smaller and with rounded corners (ears). */
+/* A triangle drawn a little smaller and with rounded corners (inner ears). */
 static void sm_round_triangle(Smooth *c, const float *t, float mirror, float grow, uint32_t color) {
     float cx = (t[0] + t[2] + t[4]) / 3.0f, cy = (t[1] + t[3] + t[5]) / 3.0f, v[6];
     int i;
@@ -1956,37 +2022,36 @@ static void sm_round_triangle(Smooth *c, const float *t, float mirror, float gro
     sm_triangle(c, v[0], v[1], v[2], v[3], v[4], v[5], grow, color);
 }
 
+/* An ear: its outer edge runs from the tip along the tangent to the head, so
+   that it goes over into the cheek without a corner. */
+static void toon_ear(Smooth *c, int mirror, float grow, uint32_t color) {
+    const float r = body->fluffy ? 1.1f : 0.6f, *e = body->ear; /* r: how round the tip is */
+    const float rx = body->hrx - r, ry = body->hry - r;
+    const float mx = (e[0] + e[2] + e[4]) / 3.0f, my = (e[1] + e[3] + e[5]) / 3.0f;
+    const float tx = mx + (e[2] - mx) * 0.9f, ty = my + (e[3] - my) * 0.9f;
+    const float ix = mx + (e[4] - mx) * 0.9f, iy = my + (e[5] - my) * 0.9f;
+    /* the tangent point, on a head squeezed into a unit circle */
+    const float u = (tx - 40.0f) / rx, v = (ty - body->hy) / ry, d2 = u * u + v * v;
+    const float q = sqrtf(fmaxf(d2 - 1.0f, 0.0f));
+    const float ox = 40.0f + rx * (u + v * q) / d2, oy = body->hy + ry * (v - u * q) / d2;
+    if (mirror) sm_triangle(c, 80.0f - tx, ty, 80.0f - ox, oy, 80.0f - ix, iy, grow + r, color);
+    else sm_triangle(c, tx, ty, ox, oy, ix, iy, grow + r, color);
+}
+
 static void toon_head(Smooth *c, int eyes, int look_x, int look_y, int smile) {
     const BodyType *b = body;
-    const float f = b->face, edge = 40.0f - b->hrx, dy = b->hy - 17.0f, *e = b->ear;
-    static const float ruff[3][6] = {{26.0f, 18.5f, 21.0f, 22.5f, 28.0f, 23.5f},
-                                     {27.5f, 22.5f, 23.0f, 27.5f, 31.0f, 26.0f},
-                                     {31.0f, 25.5f, 28.5f, 30.0f, 35.0f, 27.5f}};
+    const float f = b->face, edge = 40.0f - b->hrx;
     int pass, i;
     for (pass = 0; pass < 2; pass++) {
         float g = pass ? 0.0f : c->ow;
-        sm_round_triangle(c, b->ear, 0, g + 0.6f, pass ? coat->ear_l : INK);
-        sm_round_triangle(c, b->ear, 1, g + 0.6f, pass ? coat->ear_r : INK);
+        toon_ear(c, 0, g, pass ? coat->ear_l : INK);
+        toon_ear(c, 1, g, pass ? coat->ear_r : INK);
         if (b->fluffy) {
-            for (i = 0; i < 3; i++) {
-                const float *r = ruff[i];
-                sm_triangle(c, r[0], r[1] + dy, r[2], r[3] + dy, r[4], r[5] + dy, g + 0.25f, pass ? coat->fur : INK);
-                sm_triangle(c, 80.0f - r[0], r[1] + dy, 80.0f - r[2], r[3] + dy, 80.0f - r[4], r[5] + dy, g + 0.25f,
-                            pass ? coat->fur : INK);
-            }
-            sm_triangle(c, e[2] - 0.4f, e[3] + 1.5f, e[2] - 0.9f, e[3] - 3.5f, e[2] + 1.3f, e[3] + 0.5f, g + 0.2f,
-                        pass ? coat->ear_l : INK);
-            sm_triangle(c, 80.0f - e[2] + 0.4f, e[3] + 1.5f, 80.0f - e[2] + 0.9f, e[3] - 3.5f, 80.0f - e[2] - 1.3f,
-                        e[3] + 0.5f, g + 0.2f, pass ? coat->ear_r : INK);
+            toon_tufts(c, CHEEKS, CHEEK_TUFTS, g, pass ? coat->fur : INK);
+            toon_tufts(c, CROWN, CROWN_TUFTS, g, pass ? coat->fur : INK);
         }
         sm_ellipse(c, 40.0f, b->hy, b->hrx, b->hry, g, pass ? coat->fur : INK);
-        if (b->cheeks) {
-            sm_ellipse(c, edge + 4.5f, b->hy + 4.0f, 5.5f, 4.5f, g, pass ? coat->fur : INK);
-            sm_ellipse(c, 80.0f - edge - 4.5f, b->hy + 4.0f, 5.5f, 4.5f, g, pass ? coat->fur : INK);
-        }
     }
-    if (b->cheeks) /* the cheeks' outlines would show through the head: fill the head again */
-        sm_ellipse(c, 40.0f, b->hy, b->hrx, b->hry, 0.0f, coat->fur);
     if (coat->patch_a) {
         sm_patch(c, 40.0f - 0.6f * b->hrx, b->hy - 0.69f * b->hry, 0.57f * b->hrx, 0.6f * b->hry, 40.0f, b->hy, b->hrx,
                  b->hry, coat->patch_a);
@@ -1995,11 +2060,18 @@ static void toon_head(Smooth *c, int eyes, int look_x, int look_y, int smile) {
     }
     sm_round_triangle(c, b->inner, 0, 0.35f, coat->inner_ear);
     sm_round_triangle(c, b->inner, 1, 0.35f, coat->inner_ear);
+    if (b->fluffy) toon_tufts(c, EARS, EAR_TUFTS, -0.2f, coat->chest);
 
     if (coat->stripe) {
         sm_capsule(c, fx(40.0f), fy(6.9f), fx(40.0f), fy(9.4f), 0.55f * f, 0.0f, coat->stripe);
         sm_capsule(c, fx(36.2f), fy(7.9f), fx(36.6f), fy(9.7f), 0.45f * f, 0.0f, coat->stripe);
         sm_capsule(c, fx(43.8f), fy(7.9f), fx(43.4f), fy(9.7f), 0.45f * f, 0.0f, coat->stripe);
+        for (i = -1; coat->banded && i <= 1; i += 2) { /* a second row of dashes, and a line from the corner of the eye */
+            const float m = 0.4f * f;
+            sm_capsule(c, fx(40.0f + i * 2.0f), fy(11.0f), fx(40.0f + i * 1.8f), fy(12.7f), m, 0.0f, coat->stripe);
+            sm_capsule(c, fx(40.0f + i * 5.7f), fy(10.4f), fx(40.0f + i * 5.2f), fy(12.0f), m, 0.0f, coat->stripe);
+            sm_capsule(c, fx(40.0f + i * 10.3f), fy(15.8f), fx(40.0f + i * 12.4f), fy(15.0f), m, 0.0f, coat->stripe);
+        }
         if (!b->small_face) { /* cheek stripes sit at the edge of the head */
             sm_capsule(c, edge + 0.7f, fy(16.4f), edge + 2.8f, fy(16.6f), 0.4f, 0.0f, coat->stripe);
             sm_capsule(c, edge + 0.9f, fy(18.5f), edge + 2.1f, fy(18.6f), 0.35f, 0.0f, coat->stripe);
@@ -2008,13 +2080,11 @@ static void toon_head(Smooth *c, int eyes, int look_x, int look_y, int smile) {
         }
     }
 
-    if (!b->minimal) {
-        sm_ellipse(c, fx(37.7f), fy(22.9f), 3.0f * f, 2.5f * f, 0.0f, coat->muzzle);
-        sm_ellipse(c, fx(42.3f), fy(22.9f), 3.0f * f, 2.5f * f, 0.0f, coat->muzzle);
-        sm_ellipse(c, fx(40.0f), fy(24.0f), 2.4f * f, 1.9f * f, 0.0f, coat->muzzle);
-    }
+    sm_ellipse(c, fx(37.7f), fy(22.9f), 3.0f * f, 2.5f * f, 0.0f, coat->muzzle);
+    sm_ellipse(c, fx(42.3f), fy(22.9f), 3.0f * f, 2.5f * f, 0.0f, coat->muzzle);
+    sm_ellipse(c, fx(40.0f), fy(24.0f), 2.4f * f, 1.9f * f, 0.0f, coat->muzzle);
 
-    c->alpha = b->minimal ? 0.0f : smile ? 0.9f : 0.55f;
+    c->alpha = smile ? 0.9f : 0.55f;
     sm_ellipse(c, b->small_face ? fx(31.0f) : edge + 4.8f, fy(21.3f), (smile ? 2.2f : 1.7f) * f, 1.0f * f, 0.0f,
                coat->blush);
     sm_ellipse(c, b->small_face ? fx(49.0f) : 80.0f - edge - 4.8f, fy(21.3f), (smile ? 2.2f : 1.7f) * f, 1.0f * f, 0.0f,
@@ -2039,9 +2109,9 @@ static void toon_head(Smooth *c, int eyes, int look_x, int look_y, int smile) {
     }
 
     {
-        const float ey = b->big_eyes ? 15.6f : 16.5f, es = f * b->eye_scale;
-        toon_eye(c, fx(33.0f) + look_x * 0.8f * f, fy(ey) + look_y * 0.8f * f, eyes, eye_iris(0), es);
-        toon_eye(c, fx(47.0f) + look_x * 0.8f * f, fy(ey) + look_y * 0.8f * f, eyes, eye_iris(1), es);
+        const float ey = 16.5f;
+        toon_eye(c, fx(33.0f) + look_x * 0.8f * f, fy(ey) + look_y * 0.8f * f, eyes, eye_iris(0), f);
+        toon_eye(c, fx(47.0f) + look_x * 0.8f * f, fy(ey) + look_y * 0.8f * f, eyes, eye_iris(1), f);
     }
 
     if (!whiskers_shown()) return;
@@ -2139,7 +2209,7 @@ static void toon_tilted_mouse(Smooth *c, const Pose *p) {
     const uint32_t wheel = (p->wheel || (p->buttons & (1 << CAT_BUTTON_MIDDLE))) ? C_HOT : C_WHEEL;
     const float far = (float)(W + H);
     int i;
-    if (c->mode != CAT_STYLE_NEON) { /* its shadow on the desk */
+    { /* its shadow on the desk */
         const float alpha = c->alpha;
         c->alpha = alpha * 0.25f;
         c->exact = 1;
@@ -2198,12 +2268,18 @@ static void toon_arm(Smooth *c, float sx, float sy, int px, int py, float side) 
     const float x = px + 0.5f, y = py + 0.5f, ar = body->arm_r, pr = body->paw_r, k = pr / 3.2f;
     const uint32_t toes = coat->paw == coat->leg ? ink_or(coat->whisker) : INK;
     float ex, ey;
+    int i;
     elbow_of(sx, sy, x, y, side, &ex, &ey);
     sm_capsule(c, sx, sy, ex, ey, ar, c->ow, INK);
     sm_capsule(c, ex, ey, x, y, ar, c->ow, INK);
     sm_ellipse(c, x, y, pr, pr * 0.94f, c->ow, INK);
     sm_capsule(c, sx, sy, ex, ey, ar, 0.0f, coat->leg);
     sm_capsule(c, ex, ey, x, y, ar, 0.0f, coat->leg);
+    for (i = 0; coat->banded && i < ARM_BANDS; i++) {
+        float v[4];
+        arm_band(i, sx, sy, ex, ey, x, y, v);
+        toon_band(c, v, 0.42f);
+    }
     sm_ellipse(c, x, y, pr, pr * 0.94f, 0.0f, coat->paw);
     sm_capsule(c, x - 0.95f * k, y + 1.4f * k, x - 1.05f * k, y + 2.6f * k, 0.18f, 0.0f, toes);
     sm_capsule(c, x + 0.95f * k, y + 1.4f * k, x + 1.05f * k, y + 2.6f * k, 0.18f, 0.0f, toes);
@@ -2377,10 +2453,8 @@ static void render_cartoon(const Pose *p, Smooth *c) {
     part_colors(c, coat->fur, coat->outline);
     for (i = 0; i < 2; i++) toon_arm(c, L.shoulder_x[i], L.shoulder_y, p->paw_x[i], p->paw_y[i], i == PAW_RIGHT ? -1.0f : 1.0f);
     c->ink = C_OUT;
-    c->neon = 0xFFD25Cu;
     if (p->blocked) toon_lock(c, (L.keyboard.x0 + L.keyboard.x1) * 0.5f - 3.0f, (float)DEVICE_Y1 - 6.0f);
 
-    c->neon = 0x9FF3FFu;
     if (p->zzz) {
         sm_origin(c, (float)(L.cat_ox + SX), (float)(L.cat_oy + TOP));
         toon_z(c, body->zx + 0.5f, body->zy + 0.5f, 3.0f);
@@ -2490,6 +2564,7 @@ static void make_pose(const CatState *c, Pose *p) {
     p->figure = c->figure;
     p->no_desk = c->no_desk;
     p->desk_length = c->desk_length;
+    p->eye_size = c->eye_size;
     p->no_pad = c->no_pad;
     p->rest = c->rest;
     p->perspective = c->perspective;
@@ -2715,6 +2790,7 @@ CatState *cat_create(uint32_t seed) {
     c->sleep_after = SLEEP_AFTER;
     c->letters = 2;
     c->desk_length = 100;
+    c->eye_size = 100;
     c->cursor_x = c->cursor_y = 0.5f;
     c->next_blink = 2.0 + frand(c) * 3.0;
     cat_shuffle_odd_eyes(c);
@@ -2796,7 +2872,9 @@ void cat_face_position(const CatState *c, float *x, float *y) {
 }
 
 void cat_set_bubbles(CatState *c, int on) {
-    c->bubble_mode = on >= CAT_BUBBLES_OFF && on <= CAT_BUBBLES_FLOAT ? on : CAT_BUBBLES_CLOUDS;
+    on = on >= CAT_BUBBLES_OFF && on <= CAT_BUBBLES_FLOAT ? on : CAT_BUBBLES_CLOUDS;
+    if (on == c->bubble_mode) return; /* the names on screen stay */
+    c->bubble_mode = on;
     c->bubble_count = 0;
 }
 
@@ -2821,6 +2899,10 @@ void cat_set_desk_length(CatState *c, int percent) {
     c->bubble_count = 0;
 }
 
+void cat_set_eye_size(CatState *c, int percent) {
+    c->eye_size = percent < CAT_EYE_SIZE_MIN ? CAT_EYE_SIZE_MIN : percent > CAT_EYE_SIZE_MAX ? CAT_EYE_SIZE_MAX : percent;
+}
+
 void cat_set_pad(CatState *c, int shown) { c->no_pad = !shown; }
 
 int cat_picture_width(const CatState *c) {
@@ -2828,7 +2910,7 @@ int cat_picture_width(const CatState *c) {
     return W;
 }
 
-void cat_set_mouse_hold(CatState *c, double seconds) { c->mouse_hold = seconds < 0.1 ? 0.1 : seconds; }
+void cat_set_mouse_hold(CatState *c, double seconds) { c->mouse_hold = seconds >= 0.1 ? seconds : 0.1; }
 
 void cat_set_sleep_after(CatState *c, double seconds) { c->sleep_after = seconds > 0.0 ? seconds : 0.0; }
 
@@ -2878,7 +2960,7 @@ void cat_set_coat(CatState *c, int which) {
 
 CatLook cat_capture_look(const CatState *c) {
     CatLook look = {0};
-    look.version = 1;
+    look.version = 2;
     look.style = c->style;
     look.figure = c->figure;
     look.coat = c->coat;
@@ -2891,6 +2973,7 @@ CatLook cat_capture_look(const CatState *c) {
     look.full_keyboard = c->full_keyboard;
     look.desk = !c->no_desk;
     look.desk_length = c->desk_length;
+    look.eye_size = c->eye_size;
     look.pad = !c->no_pad;
     look.perspective = c->perspective;
     look.rest = c->rest;
@@ -2901,7 +2984,7 @@ CatLook cat_capture_look(const CatState *c) {
 }
 
 int cat_look_valid(const CatLook *l) {
-    if (!l || l->version != 1) return 0;
+    if (!l || l->version != 2) return 0;
     for (int i = 0; i < CAT_PART_COUNT; ++i)
         if (l->colors[i] < 0 || l->colors[i] >= cat_color_count(i)) return 0;
     return (unsigned)l->style < CAT_STYLE_COUNT && (unsigned)l->figure < CAT_BODY_COUNT &&
@@ -2910,6 +2993,7 @@ int cat_look_valid(const CatLook *l) {
            (unsigned)l->left_handed <= 1 && (unsigned)l->full_keyboard <= 1 &&
            (unsigned)l->desk <= 1 && (unsigned)l->pad <= 1 && (unsigned)l->perspective <= 1 &&
            l->desk_length >= CAT_DESK_LENGTH_MIN && l->desk_length <= CAT_DESK_LENGTH_MAX &&
+           l->eye_size >= CAT_EYE_SIZE_MIN && l->eye_size <= CAT_EYE_SIZE_MAX &&
            (unsigned)l->rest <= CAT_REST_MOUSE && (unsigned)l->bubble_mode <= CAT_BUBBLES_FLOAT &&
            l->letter_size >= 1 && l->letter_size <= 4 && (unsigned)l->key_icons <= 1;
 }
@@ -2928,6 +3012,7 @@ int cat_apply_look(CatState *c, const CatLook *l) {
     cat_set_keyboard(c, l->full_keyboard);
     cat_set_desk(c, l->desk);
     cat_set_desk_length(c, l->desk_length);
+    cat_set_eye_size(c, l->eye_size);
     cat_set_pad(c, l->pad);
     cat_set_perspective(c, l->perspective);
     cat_set_rest(c, l->rest);
@@ -2945,7 +3030,7 @@ void cat_key_named(CatState *c, int key_id, int down, float x, int row, const ch
     int i;
     if (row < CAT_ROW_FUNCTION) row = CAT_ROW_FUNCTION;
     if (row > CAT_ROW_SPACE) row = CAT_ROW_SPACE;
-    if (x < 0.0f) x = 0.0f;
+    if (!(x >= 0.0f)) x = 0.0f; /* NaN too */
     if (x > (float)CAT_KEYBOARD_UNITS) x = (float)CAT_KEYBOARD_UNITS;
     c->last_activity = c->time;
 
@@ -3000,6 +3085,7 @@ void cat_key_named(CatState *c, int key_id, int down, float x, int row, const ch
 }
 
 void cat_mouse_move(CatState *c, float x, float y) {
+    if (!isfinite(x) || !isfinite(y)) return; /* e.g. a screen of no size */
     if (x < 0.0f) x = 0.0f;
     if (x > 1.0f) x = 1.0f;
     if (y < 0.0f) y = 0.0f;
@@ -3025,6 +3111,7 @@ void cat_mouse_button(CatState *c, int button, int down) {
 }
 
 void cat_scroll(CatState *c, float notches) {
+    if (!isfinite(notches)) return;
     if (notches != 0) {
         /* A trackpad swipe comes as dozens of events: count it as one scroll. */
         if (c->time - c->last_scroll > 0.4) cat_stats_record(&c->stats, SCROLL);
@@ -3032,7 +3119,7 @@ void cat_scroll(CatState *c, float notches) {
     }
     c->last_activity = c->time;
     c->mouse_until = c->time + c->mouse_hold;
-    c->wheel_travel += fabsf(notches);
+    c->wheel_travel = fmodf(c->wheel_travel + fminf(fabsf(notches), 100.0f), 2.0f); /* only its parity is drawn */
     c->wheel_timer = 0.25f;
 }
 
@@ -3049,7 +3136,7 @@ int cat_tick(CatState *c, double dt) {
     int on_mouse;
     Pose pose;
 
-    if (dt < 0.0) dt = 0.0;
+    if (!(dt > 0.0)) dt = 0.0; /* NaN too */
     if (dt > 0.25) dt = 0.25;
     c->time += dt;
 
@@ -3172,6 +3259,7 @@ void cat_render_icon(uint8_t *rgba) {
     int y;
     coat = &COATS[CAT_COAT_GINGER];
     eye_choice = whisker_choice = 0;
+    eye_scale = 1.0f;
     outline_mode = CAT_OUTLINE_NORMAL;
     body = &BODIES[CAT_BODY_CLASSIC];
     body_cut = 0;

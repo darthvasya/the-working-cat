@@ -10,6 +10,9 @@ final class KeyboardMonitor {
     private let cat: OpaquePointer
     private var tap: CFMachPort?
     private var retryTimer: Timer?
+    private var watchTimer: Timer?
+    /// Keys the cat holds down now.
+    private var pressed = Set<Int>()
 
     init(cat: OpaquePointer) {
         self.cat = cat
@@ -69,7 +72,8 @@ final class KeyboardMonitor {
         defaults.set(true, forKey: "relaunchedForKeyboard")
         let config = NSWorkspace.OpenConfiguration()
         config.createsNewApplicationInstance = true
-        NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: config) { _, _ in
+        NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: config) { _, error in
+            guard error == nil else { return } // no new cat: this one stays
             DispatchQueue.main.async { NSApp.terminate(nil) }
         }
     }
@@ -98,7 +102,26 @@ final class KeyboardMonitor {
         self.tap = tap
         UserDefaults.standard.removeObject(forKey: "relaunchedForKeyboard")
         report("active")
+        let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in self?.watch() }
+        RunLoop.main.add(timer, forMode: .common)
+        watchTimer = timer
         return true
+    }
+
+    /// Once a second. macOS keeps key events from the tap while a password is
+    /// typed or the screen is locked, so a release can be missed: a key that is
+    /// no longer down is let go, or its paw would stay on it. A tap that macOS
+    /// switched off is switched on again, and the padlock shows while it is off.
+    private func watch() {
+        guard let tap else { return }
+        if !CGEvent.tapIsEnabled(tap: tap) { CGEvent.tapEnable(tap: tap, enable: true) }
+        cat_set_keyboard_blocked(cat, CGEvent.tapIsEnabled(tap: tap) ? 0 : 1)
+        let flags = CGEventSource.flagsState(.combinedSessionState)
+        for code in Array(pressed) {
+            let held = KeyLayout.modifierFlag[code].map { flags.contains($0) }
+                ?? CGEventSource.keyState(.combinedSessionState, key: CGKeyCode(code))
+            if !held { send(code, down: false) }
+        }
     }
 
     /// Shows the state on the cat (padlock) and keeps it in the app's defaults,
@@ -128,6 +151,7 @@ final class KeyboardMonitor {
     }
 
     private func send(_ keyCode: Int, down: Bool) {
+        if down { pressed.insert(keyCode) } else { pressed.remove(keyCode) }
         let position = KeyLayout.position(for: keyCode)
         // Bubbles show what the key types in the current layout (Russian letters too).
         if let label = position.label ?? (down ? LayoutCharacters.character(for: keyCode) : nil) {

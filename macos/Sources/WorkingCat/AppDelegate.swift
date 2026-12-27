@@ -50,7 +50,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         set { defaults.set(newValue, forKey: "letterRGB") }
     }
 
+    static let eyeSizeRange = Double(CAT_EYE_SIZE_MIN)...Double(CAT_EYE_SIZE_MAX) // percent
     static let deskLengthRange = Double(CAT_DESK_LENGTH_MIN)...Double(CAT_DESK_LENGTH_MAX) // percent
+
+    private var eyeSize: Int {
+        get { defaults.object(forKey: "eyeSize") as? Int ?? 100 }
+        set { defaults.set(newValue, forKey: "eyeSize") }
+    }
 
     private var deskLength: Int {
         get { defaults.object(forKey: "deskLength") as? Int ?? 100 }
@@ -87,9 +93,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 return defaults.bool(forKey: "cartoon") ? Int(CAT_STYLE_CARTOON) : Int(CAT_STYLE_PIXEL)
             }
             let value = defaults.integer(forKey: "style")
-            return (0..<Int(CAT_STYLE_COUNT)).contains(value) ? value : 0
+            // Anything else is the neon style of older versions: smooth like the cartoon one.
+            return (0..<Int(CAT_STYLE_COUNT)).contains(value) ? value : Int(CAT_STYLE_CARTOON)
         }
         set { defaults.set(newValue, forKey: "style") }
+    }
+
+    private var figure: Int {
+        get {
+            if let value = defaults.object(forKey: "body") as? Int {
+                return (0..<Int(CAT_BODY_COUNT)).contains(value) ? value : Int(CAT_BODY_CLASSIC)
+            }
+            // "figure" is from versions that also had a chubby cat (1).
+            let old = defaults.integer(forKey: "figure")
+            return (2...5).contains(old) ? old - 1 : Int(CAT_BODY_CLASSIC)
+        }
+        set { defaults.set(newValue, forKey: "body") }
     }
 
     private var coat: Int {
@@ -261,9 +280,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         cat_set_style(cat, Int32(style))
         cat_set_coat(cat, Int32(coat))
         cat_set_outline(cat, Int32(defaults.integer(forKey: "outline")))
-        cat_set_figure(cat, Int32(defaults.integer(forKey: "figure")))
+        cat_set_figure(cat, Int32(figure))
         cat_set_desk(cat, defaults.object(forKey: "desk") as? Bool ?? true ? 1 : 0)
         cat_set_desk_length(cat, Int32(deskLength))
+        cat_set_eye_size(cat, Int32(eyeSize))
         cat_set_pad(cat, defaults.object(forKey: "pad") as? Bool ?? true ? 1 : 0)
         cat_set_perspective(cat, defaults.bool(forKey: "perspective") ? 1 : 0)
         cat_set_rest(cat, Int32(defaults.integer(forKey: "rest")))
@@ -293,7 +313,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard cat_apply_look(cat, &look) != 0 else { return }
         style = Int(look.style)
         coat = Int(look.coat)
-        defaults.set(Int(look.figure), forKey: "figure")
+        figure = Int(look.figure)
         defaults.set(Int(look.outline), forKey: "outline")
         withUnsafeBytes(of: look.colors) { bytes in
             for (part, color) in bytes.bindMemory(to: Int32.self).enumerated() {
@@ -304,6 +324,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         leftHanded = look.left_handed != 0
         fullKeyboard = look.full_keyboard != 0
         deskLength = Int(look.desk_length)
+        eyeSize = Int(look.eye_size)
         defaults.set(look.desk != 0, forKey: "desk")
         defaults.set(look.pad != 0, forKey: "pad")
         defaults.set(look.perspective != 0, forKey: "perspective")
@@ -345,7 +366,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(.separator())
 
         let catMenu = addSubmenu(Strings.cat, to: menu)
-        addChoices(Array(Strings.figures.prefix(Int(CAT_BODY_COUNT))), chosen: defaults.integer(forKey: "figure"),
+        addChoices(Array(Strings.figures.prefix(Int(CAT_BODY_COUNT))), chosen: figure,
                    #selector(chooseFigure(_:)), to: addSubmenu(Strings.figure, to: catMenu))
         addChoices(Strings.coats, chosen: coat, #selector(chooseCoat(_:)), to: addSubmenu(Strings.coat, to: catMenu))
         addColors(CAT_PART_EYES, to: addSubmenu(Strings.eyes, to: catMenu))
@@ -455,10 +476,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return field
         }
         let hold = field(mouseHold), sleep = field(sleepAfter), length = field(Double(deskLength))
+        let eyes = field(Double(eyeSize))
         let grid = NSGridView(views: [
             [NSTextField(labelWithString: Strings.mouseHold), hold, NSTextField(labelWithString: Strings.mouseHoldRange)],
             [NSTextField(labelWithString: Strings.sleepAfter), sleep, NSTextField(labelWithString: Strings.sleepAfterRange)],
             [NSTextField(labelWithString: Strings.deskLength), length, NSTextField(labelWithString: Strings.deskLengthRange)],
+            [NSTextField(labelWithString: Strings.eyeSize), eyes, NSTextField(labelWithString: Strings.eyeSizeRange)],
         ])
         grid.rowSpacing = 8
         grid.columnSpacing = 8
@@ -490,9 +513,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 problem = Strings.deskLengthError
                 continue
             }
+            guard let newEyes = Strings.parseNumber(eyes.stringValue), Self.eyeSizeRange.contains(newEyes) else {
+                problem = Strings.eyeSizeError
+                continue
+            }
             mouseHold = newHold
             sleepAfter = newSleep
             deskLength = Int(newLength.rounded())
+            eyeSize = Int(newEyes.rounded())
             applyCatSettings()
             return
         }
@@ -503,7 +531,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func randomCat() {
         func pick(_ count: Int32) -> Int { Int.random(in: 0..<Int(count)) }
         defaults.set(pick(CAT_STYLE_COUNT), forKey: "style")
-        defaults.set(pick(CAT_BODY_COUNT), forKey: "figure")
+        figure = pick(CAT_BODY_COUNT)
         defaults.set(pick(CAT_COAT_COUNT), forKey: "coat")
         defaults.set(pick(CAT_OUTLINE_COUNT), forKey: "outline")
         for part in 0..<Int(CAT_PART_COUNT) {
@@ -513,7 +541,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         defaults.set(Bool.random(), forKey: "perspective")
         defaults.set(Int.random(in: 0..<4) != 0, forKey: "desk")
         defaults.set(Int.random(in: 0..<4) != 0, forKey: "pad")
-        bubbleMode = Bool.random() ? Int(CAT_BUBBLES_CLOUDS) : Int(CAT_BUBBLES_FLOAT)
+        if bubbleMode != Int(CAT_BUBBLES_OFF) { // key names switched off stay off
+            bubbleMode = Bool.random() ? Int(CAT_BUBBLES_CLOUDS) : Int(CAT_BUBBLES_FLOAT)
+        }
         letterSize = Int.random(in: 1...3)
         defaults.set(Bool.random(), forKey: "keyIcons")
         applyCatSettings()
@@ -542,7 +572,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func chooseFigure(_ sender: NSMenuItem) {
-        defaults.set(sender.tag, forKey: "figure")
+        figure = sender.tag
         applyCatSettings()
     }
 

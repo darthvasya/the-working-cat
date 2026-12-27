@@ -1,4 +1,5 @@
 import CatCore
+import CoreGraphics
 
 /// Where each macOS virtual key sits on the core's 15-unit laptop layout
 /// (see cat_core.h), so the cat presses the same key on its own keyboard.
@@ -24,6 +25,13 @@ enum KeyLayout {
         0x3D: 0x0000_0040, // right option
         0x3E: 0x0000_2000, // right control
         0x3F: 0x0080_0000, // fn
+    ]
+
+    /// The modifier each of those keys is, whichever side it is on.
+    static let modifierFlag: [Int: CGEventFlags] = [
+        0x3B: .maskControl, 0x3E: .maskControl, 0x38: .maskShift, 0x3C: .maskShift,
+        0x37: .maskCommand, 0x36: .maskCommand, 0x3A: .maskAlternate, 0x3D: .maskAlternate,
+        0x3F: .maskSecondaryFn,
     ]
 
     private static let table: [Int: Position] = {

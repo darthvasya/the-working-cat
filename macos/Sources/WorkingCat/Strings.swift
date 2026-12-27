@@ -45,7 +45,7 @@ enum Strings {
     static let style = pick("Drawing Style", "Стиль рисунка")
     /// In the order of CAT_STYLE_*.
     static let styles = [pick("Pixel", "Пиксельный"), pick("Cartoon", "Мультяшный"),
-                         pick("Pencil Sketch", "Карандаш"), pick("Neon", "Неон")]
+                         pick("Pencil Sketch", "Карандаш")]
     static let cat = pick("Cat", "Котик")
     static let workplace = pick("Workplace", "Рабочее место")
     static let window = pick("Window", "Окно")
@@ -75,6 +75,10 @@ enum Strings {
     static let deskLengthRange = pick("60 – 300, 100 = usual", "60 – 300, обычная — 100")
     static let deskLengthError = pick("Desk length: enter a number from 60 to 300.",
                                       "Длина стола: введите число от 60 до 300.")
+    static let eyeSize = pick("Eye size, %", "Размер глаз, %")
+    static let eyeSizeRange = pick("50 – 200, 100 = usual", "50 – 200, обычный — 100")
+    static let eyeSizeError = pick("Eye size: enter a number from 50 to 200.",
+                                   "Размер глаз: введите число от 50 до 200.")
     static let ok = pick("OK", "ОК")
     static let cancel = pick("Cancel", "Отмена")
     /// A number the way people write it here: "1.5" or "1,5", no trailing zeros.
@@ -94,9 +98,8 @@ enum Strings {
     }
     static let figure = pick("Figure", "Фигура")
     /// In the order of CAT_BODY_*.
-    static let figures = [pick("Classic", "Классический"), pick("Chubby", "Пухляш"), pick("Kitten", "Котёнок"),
-                          pick("Slender", "Изящный"), pick("Fluffy", "Пушистый"), pick("Upright", "Как человек"),
-                          pick("Sitting", "Сидящий"), pick("Big-Eyed", "Глазастик")]
+    static let figures = [pick("Classic", "Классический"), pick("Kitten", "Котёнок"),
+                          pick("Slender", "Изящный"), pick("Fluffy", "Пушистый"), pick("Upright", "Как человек")]
     static let outline = pick("Outline", "Контур")
     /// In the order of CAT_OUTLINE_*.
     static let outlines = [pick("Normal", "Обычный"), pick("Thin", "Тонкий"), pick("Thick", "Толстый"),
@@ -107,6 +110,7 @@ enum Strings {
         pick("Ginger", "Рыжий"), pick("Grey Tabby", "Серый полосатый"), pick("Black", "Чёрный"),
         pick("Tuxedo", "Смокинг"), pick("White", "Белый"), pick("Siamese", "Сиамский"),
         pick("Vantablack", "Ванта-чёрный"), pick("Calico", "Трёхцветный"),
+        pick("Street Tabby", "Дворовый"),
     ]
     /// Colours of the parts in the order of CAT_PART_*, choices in the core's order.
     static let colors: [[String]] = [

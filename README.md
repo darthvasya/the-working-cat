@@ -12,24 +12,22 @@ Windows.
 
 ## Features
 
-- Four drawing styles: cartoon (smooth and crisp on any screen), pixel art,
-  pencil sketch (pastel colours, wobbly pencil lines) and neon (dark glass
-  with glowing outlines).
+- Three drawing styles: cartoon (smooth and crisp on any screen), pixel art
+  and pencil sketch (pastel colours, wobbly pencil lines).
 
-  ![One cat in four styles](docs/preview-styles.png)
+  ![One cat in three styles](docs/preview-styles.png)
 
-- Eight figures: classic, chubby, kitten, slender (small head, tall ears),
-  fluffy (cheek ruff and ear tufts), upright (sits like a person and reaches
-  for the keyboard), sitting (on its haunches like a real cat, front paws on
-  the keys) and big-eyed (a round cat with huge eyes and a minimal face).
+- Five figures: classic, kitten, slender (small head, tall ears), fluffy
+  (shaggy cheeks, a collar and a plume of a tail) and upright (sits like a person and reaches for
+  the keyboard).
 
-  ![Eight figures](docs/preview-figures.png)
+  ![Five figures](docs/preview-figures.png)
 
-- Eight coats: ginger, grey tabby, black, tuxedo, white, Siamese,
-  Vantablack (blacker than black: it absorbs all light, only the eyes show)
-  and calico.
+- Nine coats: ginger, grey tabby, black, tuxedo, white, Siamese,
+  Vantablack (blacker than black: it absorbs all light, only the eyes show),
+  calico and street tabby (brown with black stripes and a ringed tail).
 
-  ![Eight coats](docs/preview-coats.png)
+  ![Nine coats](docs/preview-coats.png)
 
 - Six outline styles for every drawing style: normal, thin, thick, tinted
   (a darker shade of each part's own colour), sticker (a white border around
@@ -79,8 +77,8 @@ Windows.
 - Follows the cursor with its eyes, blinks, falls asleep (Zzz) when you are
   away and wakes up at any input.
 - Fine tuning: type in your own numbers for how soon the cat lets go of the
-  mouse (0.1–60 s), falls asleep (5 s – 1 hour, or never) and how long its
-  desk is (60–300% of the usual one).
+  mouse (0.1–60 s), falls asleep (5 s – 1 hour, or never), how long its
+  desk is (60–300% of the usual one) and how big its eyes are (50–200%).
 - Drag it by the desk or body. Everything is in the menu bar / tray menu or
   on a right-click on the cat, grouped into the cat, its workplace, key names,
   drawing style and window, and is remembered: size 2×–6× (up to 10× on
@@ -96,7 +94,7 @@ the replacement. **Saved cats…** opens the local library. Select a thumbnail
 to preview a cat, then choose **Apply** to bring it back. You can also rename
 or delete a saved cat. Deleting a library entry leaves the current cat alone.
 
-Each entry includes the drawing style, figure, coat, colours (including
+Each entry includes the drawing style, figure, coat, eye size, colours (including
 the exact pair of odd eyes), paws, workplace and key name settings. Window
 size, position, always-on-top, sleep and mouse timings and the diary stay
 the same when you switch cats.
@@ -209,4 +207,5 @@ behaves the same on both systems.
 
 ## License
 
-[MIT](LICENSE)
+[MITNC-1.0](LICENSE) (MIT + NO CLAUDE): MIT-style terms for everyone
+except Anthropic, PBC. Versions published before this change remain under MIT.
