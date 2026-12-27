@@ -132,5 +132,7 @@ enum Strings {
     static let keyboardSimple = pick("Simple", "Упрощённая")
     static let keyboardFull = pick("Full", "Полная")
     static let allowKeyboard = pick("Allow Keyboard Access…", "Разрешить доступ к клавиатуре…")
+    static let launchAtLogin = pick("Launch at Login", "Запускать при входе в систему")
+    static let launchAtLoginError = pick("Could not change launching at login", "Не удалось изменить запуск при входе")
     static let quit = pick("Quit The Working Cat", "Выйти")
 }

@@ -35,6 +35,7 @@
 #include <string>
 #include <vector>
 
+#include "autostart.h"
 #include "cat_core.h"
 #include "resource.h"
 #include "statistics.h"
@@ -69,6 +70,7 @@ enum Command : UINT {
     kCmdViewPerspective = 249,
     kCmdTuning = 250,
     kCmdStatistics = 251,
+    kCmdAutostart = 260,
     kCmdStyleBase = 210, // + CAT_STYLE_*
     kCmdCoatBase = 300,  // + CAT_COAT_*
     kCmdColorBase = 400,   // + part * 20 + choice
@@ -775,6 +777,11 @@ void HandleCommand(UINT command) {
         ShowStatistics(g.instance, g.iconLarge, g.russian);
     } else if (command == kCmdCorner) {
         MoveToCorner();
+    } else if (command == kCmdAutostart) {
+        if (!SetStartsAtLogin(!StartsAtLogin()))
+            MessageBoxW(g.hwnd, Text(L"Windows did not let the cat change this setting.",
+                                     L"Windows не дала котику изменить эту настройку."),
+                        L"The Working Cat", MB_OK | MB_ICONWARNING);
     } else if (command == kCmdQuit) {
         DestroyWindow(g.hwnd);
     }
@@ -899,6 +906,7 @@ void ShowMenu() {
 
     AddItem(menu, kCmdTuning, Text(L"Fine tuning\u2026", L"Тонкие настройки\u2026"));
     AddSeparator(menu);
+    AddItem(menu, kCmdAutostart, Text(L"Start with Windows", L"Запускать вместе с Windows"), StartsAtLogin());
     AddItem(menu, kCmdQuit, Text(L"Quit", L"Выйти"));
 
     POINT pt{};

@@ -372,6 +372,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         menu.addItem(.separator())
         if !keyboard.hasAccess { add(Strings.allowKeyboard, #selector(allowKeyboard), to: menu) }
+        if #available(macOS 13.0, *) {
+            add(Strings.launchAtLogin, #selector(toggleLaunchAtLogin), on: LoginItem.isOn, to: menu)
+        }
         menu.addItem(withTitle: Strings.quit, action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
     }
 
@@ -592,6 +595,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func toggleOnTop() {
         onTop.toggle()
         applyOnTop()
+    }
+
+    @objc private func toggleLaunchAtLogin() {
+        if #available(macOS 13.0, *) { LoginItem.toggle() }
     }
 
     @objc private func allowKeyboard() {

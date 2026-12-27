@@ -83,6 +83,8 @@ Windows.
   on a right-click on the cat, grouped into the cat, its workplace, key names,
   drawing style and window, and is remembered: size 2×–6× (up to 10× on
   Windows), always on top, and all of the above.
+- Can start by itself when you sign in: tick **Start with Windows** (**Launch
+  at Login** on macOS 13 or newer) in the menu. It is off until you do.
 - Never takes the focus away from your apps; clicks on transparent parts go
   through to what is below.
 
@@ -187,10 +189,6 @@ The cat is drawn entirely in code — ellipses, triangles and capsules, no
 image files. The platform parts only pass keyboard and mouse events to the
 core and put the finished picture on the screen, so the cat looks and
 behaves the same on both systems.
-
-## Plans
-
-- Start at login.
 
 ## License
 
